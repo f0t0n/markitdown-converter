@@ -6,4 +6,5 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Added
 
+- MIT license.
 - Project setup: agent workflow (`AGENTS.md`), quality bar (`CONSTRAINTS.md`), backlog, `Makefile` checks and release targets, pre-commit hook.
