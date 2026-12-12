@@ -248,7 +248,7 @@ bin/convert-to-markdown → the command (POSIX sh): resolves its symlinks, execs
 install, uninstall      → shipped at the release root (POSIX sh): exec lib/run-python lib/install.py install|uninstall
 lib/cli.py              → the CLI contract: argparse, help text, ExitCode, error → exit code, the atomic write
 lib/paths.py            → resolve_output(input, output, force): the output path rules, pure
-lib/docker.py           → MARKITDOWN_VERSION, REPOSITORY, DEV_REPOSITORY, repository(root), image(root), FORMATS, build source, ensure_image(), convert(), remove_images(repository, keep); raises DockerUnavailable, BuildFailed, ConversionFailed
+lib/docker.py           → MARKITDOWN_VERSION, REPOSITORY, DEV_REPOSITORY, repository(root), image(root), FORMATS, build source, ensure_image(), convert(), remove_images(repository, keep); raises DockerUnavailableError, ImageFailedError, ConversionFailedError
 lib/install.py          → the installer and uninstaller: own-root and ownership checks, INSTALLED, --prepare, swap, link, prune
 lib/images.py           → private entry for the clone's Makefile: `prune` (keep this clone's current image) or `remove` (keep none)
 lib/run-python          → POSIX sh: the one Python 3.11+ lookup (python3, else uv)

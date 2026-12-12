@@ -72,13 +72,13 @@ One task per `/agent-skills:build`: a failing test first, then the code, then `r
 **Description:** The core vertical slice: `cli.main(argv)` converts `INPUT` with `-o`, `-f`, `--keep-data-uris`. `lib/docker.py`: `MARKITDOWN_VERSION`, `REPOSITORY`, `DEV_REPOSITORY`, `repository(root)`, `image(root)`, the label, `ensure_image()` (inspect, version, notice, build), `convert()` with the exact sandbox argv and `-x <suffix>`, exit mapping (125 → 4, 126/127 → 5, other → 1). `lib/cli.py`: `ExitCode`, error → code in one place, the atomic temp-file write, the error relay (final `markitdown._exceptions.` line, or the temp file's text when stderr is empty), stdout contract. `tests/fake_docker` with image state and argv log.
 
 **Acceptance criteria:**
-- [ ] Every `ExitCode` is produced by its documented cause (Success Criterion 3); stdout holds exactly the path, the Markdown with `-o -`, or nothing (6)
-- [ ] The recorded `docker run` argv holds every sandbox flag, `--label` on build, never `-t` or `-v` (7); without `INSTALLED` the ref is `markitdown-converter-dev:0.1.10`, with it the plain name
-- [ ] After a failed, refused or interrupted run no `.md` or temp file is left and an existing output is unchanged (4); a failure relays one message, never the traceback (5)
-- [ ] With `-f`, an output that is a symlink to another file is replaced by `os.replace` on the path as given: the link goes, its destination is byte-for-byte unchanged (Task 3 audit)
+- [x] Every `ExitCode` is produced by its documented cause (Success Criterion 3); stdout holds exactly the path, the Markdown with `-o -`, or nothing (6)
+- [x] The recorded `docker run` argv holds every sandbox flag, `--label` on build, never `-t` or `-v` (7); without `INSTALLED` the ref is `markitdown-converter-dev:0.1.10`, with it the plain name
+- [x] After a failed, refused or interrupted run no `.md` or temp file is left and an existing output is unchanged (4); a failure relays one message, never the traceback (5)
+- [x] With `-f`, an output that is a symlink to another file is replaced by `os.replace` on the path as given: the link goes, its destination is byte-for-byte unchanged (Task 3 audit)
 
 **Verification:**
-- [ ] `make test`; `make check`
+- [x] `make test`; `make check`
 
 **Dependencies:** 3
 

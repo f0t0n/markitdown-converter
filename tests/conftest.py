@@ -5,9 +5,11 @@ subprocesses through `TempRepo`, so nothing reaches the owner's real home, `gh` 
 images or the index of the commit the pre-commit hook is checking.
 """
 
+import json
 import os
 import shutil
 import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -24,10 +26,57 @@ def isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("GH_CONFIG_DIR", str(home / ".config" / "gh"))
-    monkeypatch.delenv("GH_TOKEN", raising=False)
-    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    for token in ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"):
+        monkeypatch.delenv(token, raising=False)
+    # A context or config folder would point a real docker past DOCKER_HOST.
+    monkeypatch.delenv("DOCKER_CONTEXT", raising=False)
+    monkeypatch.setenv("DOCKER_CONFIG", str(home / ".docker"))
     monkeypatch.setenv("DOCKER_HOST", "unix:///nonexistent")
     return home
+
+
+@dataclass(frozen=True)
+class FakeDocker:
+    """The state of `tests/fake_docker.py`, first on PATH as `docker`."""
+
+    state: Path
+
+    def add_image(self, ref: str) -> None:
+        with (self.state / "images").open("a", encoding="utf-8") as file:
+            file.write(ref + "\n")
+
+    def images(self) -> list[str]:
+        path = self.state / "images"
+        return path.read_text(encoding="utf-8").split() if path.exists() else []
+
+    def calls(self) -> list[list[str]]:
+        """Every call's arguments, in order."""
+        log = self.state / "argv.jsonl"
+        if not log.exists():
+            return []
+        return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+
+    def calls_of(self, command: str) -> list[list[str]]:
+        return [call for call in self.calls() if call[:1] == [command]]
+
+
+@pytest.fixture
+def fake_docker(isolated: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeDocker:
+    """A `docker` shim first on PATH that runs the fake, asserted before any test uses it."""
+    bin_dir = tmp_path / "fake-bin"
+    bin_dir.mkdir()
+    shim = bin_dir / "docker"
+    fake = Path(__file__).resolve().parent / "fake_docker.py"
+    shim.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{fake}" "$@"\n')
+    shim.chmod(0o755)
+    state = tmp_path / "fake-docker"
+    state.mkdir()
+    monkeypatch.setenv("FAKE_DOCKER_STATE", str(state))
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
+    for name in ("FAKE_DOCKER_DAEMON", "FAKE_DOCKER_BUILD", "FAKE_DOCKER_RUN"):
+        monkeypatch.delenv(name, raising=False)
+    assert shutil.which("docker") == str(shim)
+    return FakeDocker(state)
 
 
 @dataclass(frozen=True)
