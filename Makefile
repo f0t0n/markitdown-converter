@@ -38,8 +38,14 @@ binaries: ## Staged binary diffs, whose text gitleaks never sees (staged)
 	  echo "binaries: git shows these as binary, so gitleaks can't read them: remove them, or the owner commits them alone (CONSTRAINTS.md, Floor)" >&2; \
 	  exit 1; }
 
-secrets: ## gitleaks on staged changes (staged)
-	gitleaks git --pre-commit --staged --redact --no-banner
+# gitleaks reads a root .gitleaks.toml as its config, a root .gitleaksignore as findings to skip
+# (whatever --gitleaks-ignore-path says, tested with 8.30.1) and inline gitleaks:allow markers:
+# any of them could switch the scan off, so only its default rules count.
+secrets: ## gitleaks on staged changes, default rules only (staged)
+	@found=$$(git ls-files --cached --others -- .gitleaks.toml .gitleaksignore) && [ -z "$$found" ] || { \
+	  printf '%s\n' "$$found" >&2; \
+	  echo "secrets: these would change or skip gitleaks' rules: remove them (changing the rules is an owner decision, CONSTRAINTS.md)" >&2; exit 1; }
+	gitleaks git --pre-commit --staged --redact --no-banner --ignore-gitleaks-allow
 
 check: doctor staged binaries secrets ## Everything the pre-commit hook runs
 

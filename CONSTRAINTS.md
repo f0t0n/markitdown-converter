@@ -20,7 +20,7 @@ This file is the quality bar for every change. Read it before writing code. **Ne
 
 | Dimension | Rule | Checked by | Runs at |
 |---|---|---|---|
-| Secrets | 0 findings in the staged diff | `gitleaks git --pre-commit --staged --redact --no-banner` (`make secrets`) | commit |
+| Secrets | 0 findings in the staged diff, gitleaks' default rules only (no root `.gitleaks.toml` or `.gitleaksignore`, tracked or not; `gitleaks:allow` markers ignored) | `gitleaks git --pre-commit --staged --redact --no-banner --ignore-gitleaks-allow` (`make secrets`, after refusing those two files) | commit |
 | Binary diffs | 0 staged (gitleaks reads only the text of a diff) | `make binaries` (`git diff --cached --numstat`, binary rows) | commit |
 | Lint | 0 errors | set in the first spec | edit, commit, CI |
 | Format | no diff | set in the first spec | edit, commit, CI |
