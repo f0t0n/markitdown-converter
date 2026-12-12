@@ -11,13 +11,13 @@ One task per `/agent-skills:build`: a failing test first, then the code, then `r
 **Description:** Fill CONSTRAINTS.md's "set in the first spec" rows. `pyproject.toml` (no runtime deps; dev group: ruff, pyright, pytest, pytest-cov, diff-cover) with ruff lint+format, the complexity limits (`max-complexity = 8`, `max-branches = 8`, `max-statements = 30`, `max-args = 5`, `max-returns = 4`), pyright strict, pytest and coverage settings; `uv.lock`. Makefile: `setup` (`uv sync --locked`), `lint`, `types`, `test` (coverage XML), `cover` (diff-cover ≥ 90% against the commit's base), `shell` (shellcheck on tracked sh files), all in `check`; `make help`'s regex widened to `[a-z0-9-]` (for `e2e`). One smoke test so the suite isn't empty (replaced by real tests from Task 3).
 
 **Acceptance criteria:**
-- [ ] `make check` runs lint, format, types, tests and coverage in the VM, and passes on the clean tree
-- [ ] Each new row fails on a deliberate violation and when its tool is missing (CONSTRAINTS.md, Proving each check works), shown by hand in this task (automated in Task 2)
-- [ ] CONSTRAINTS.md's Lint, Format, Complexity, Types, Tests, Coverage rows name their commands
+- [x] `make check` runs lint, format, types, tests and coverage in the VM, and passes on the clean tree
+- [x] Each new row fails on a deliberate violation and when its tool is missing (CONSTRAINTS.md, Proving each check works), shown by hand in this task (automated in Task 2)
+- [x] CONSTRAINTS.md's Lint, Format, Complexity, Types, Tests, Coverage rows name their commands
 
 **Verification:**
-- [ ] `make check` passes; `time git commit` of the task ≤ 30 s
-- [ ] Manual: a long function, an unformatted line, a type error and a failing test each make `make check` fail
+- [x] `make check` passes; `time git commit` of the task ≤ 30 s
+- [x] Manual: a long function, an unformatted line, a type error and a failing test each make `make check` fail
 
 **Dependencies:** None
 

@@ -1,6 +1,6 @@
 # Constraints
 
-Last reviewed: 2026-12-12. Adapted from the generic rules of ai-library's `CONSTRAINTS.md`. The language and its tools are not chosen yet: the first spec picks them, fills in the remaining "Checked by" cells and adds their `Makefile` targets. Every check runs from the `Makefile`; the pre-commit hook (`.githooks/pre-commit`) runs `make check`. Until then the rules below still bind every change, checked by review.
+Last reviewed: 2026-12-12. Adapted from the generic rules of ai-library's `CONSTRAINTS.md`. The stack is Python (SPEC.md, Tech Stack): its tools are locked in `uv.lock` and configured in `pyproject.toml`, and run through `uv run --locked` in a per-platform venv (`make setup`). Every check runs from the `Makefile`; the pre-commit hook (`.githooks/pre-commit`) runs `make check`.
 
 This file is the quality bar for every change. Read it before writing code. **Never weaken it to make a change pass.** Raising a bar is a normal change. Lowering one is its own commit, approved by the owner, with the reason in the commit message.
 
@@ -22,12 +22,12 @@ This file is the quality bar for every change. Read it before writing code. **Ne
 |---|---|---|---|
 | Secrets | 0 findings in the staged diff, gitleaks' default rules only (no root `.gitleaks.toml` or `.gitleaksignore` in any case, tracked or only on disk; no `GITLEAKS_CONFIG*` variables; `gitleaks:allow` markers ignored) | `env -u GITLEAKS_CONFIG -u GITLEAKS_CONFIG_TOML gitleaks git --pre-commit --staged --redact --no-banner --ignore-gitleaks-allow` (`make secrets`, after refusing those files) | commit |
 | Binary diffs | 0 staged (gitleaks reads only the text of a diff) | `make binaries` (`git diff --cached --numstat`, binary rows) | commit |
-| Lint | 0 errors | set in the first spec | edit, commit, CI |
-| Format | no diff | set in the first spec | edit, commit, CI |
-| Complexity | per function: cyclomatic ≤ 8, branches ≤ 8, statements ≤ 30, args ≤ 5, returns ≤ 4 | set in the first spec | edit, commit, CI |
-| Types | 0 errors, strict | set in the first spec | edit, commit, CI |
-| Tests | 0 failures | set in the first spec | commit, CI |
-| Coverage | ≥ 90% of changed lines | set in the first spec (e.g. diff-cover) | commit, `/agent-skills:test`, CI |
+| Lint | 0 errors (ruff; shellcheck on tracked sh scripts); no file-wide or coverage suppressions | `ruff check` and a `git grep` for `ruff: noqa`, `pyright: basic…`, `pragma: no cover` (`make lint`); `shellcheck --norc` (`make shell`) | edit, commit, CI |
+| Format | no diff | `ruff format --check` (`make lint`) | edit, commit, CI |
+| Complexity | per function: cyclomatic ≤ 8, branches ≤ 8, statements ≤ 30, args ≤ 5, returns ≤ 4 | `ruff check` (C901, PLR0911–PLR0915; limits in `pyproject.toml`) (`make lint`) | edit, commit, CI |
+| Types | 0 errors, strict | `pyright` (strict, Python 3.11) (`make types`) | edit, commit, CI |
+| Tests | 0 failures | `pytest --cov --cov-report=xml:coverage.xml` (`make test`) | commit, CI |
+| Coverage | ≥ 90% of changed lines, branch coverage on `lib/` | `diff-cover coverage.xml --compare-branch=HEAD --fail-under=90` (`make cover`) | commit, `/agent-skills:test`, CI |
 | Release | semver `vX.Y.Z` on `main`, clean tree, new tag, a dated non-empty `CHANGELOG.md` section | `make release-check V=X.Y.Z` (also run by `make tag`) | `/agent-skills:ship` |
 | Hook duration | ≤ 30 s for the full pre-commit run where agents commit (the sbx Linux VM) | `time git commit` at each checkpoint | checkpoint |
 
