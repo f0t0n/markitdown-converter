@@ -55,11 +55,11 @@ One task per `/agent-skills:build`: a failing test first, then the code, then `r
 **Description:** `resolve_output(input, output, force)` implementing SPEC rules 1–9 in order, pure, raising a usage or exists error the CLI maps to 2 or 3.
 
 **Acceptance criteria:**
-- [ ] Every rule 1–9 and their order has a test on `tmp_path` (Success Criterion 2)
-- [ ] `a.pdf` → `a.md`, `a.tar.gz` → `a.tar.md`, `README` → `README.md`; `-o -` skips rules 8–9
+- [x] Every rule 1–9 and their order has a test on `tmp_path` (Success Criterion 2)
+- [x] `a.pdf` → `a.md`, `a.tar.gz` → `a.tar.md`, `README` → `README.md`; `-o -` skips rules 8–9
 
 **Verification:**
-- [ ] `make test`; `make check`
+- [x] `make test`; `make check`
 
 **Dependencies:** 1
 
@@ -75,6 +75,7 @@ One task per `/agent-skills:build`: a failing test first, then the code, then `r
 - [ ] Every `ExitCode` is produced by its documented cause (Success Criterion 3); stdout holds exactly the path, the Markdown with `-o -`, or nothing (6)
 - [ ] The recorded `docker run` argv holds every sandbox flag, `--label` on build, never `-t` or `-v` (7); without `INSTALLED` the ref is `markitdown-converter-dev:0.1.10`, with it the plain name
 - [ ] After a failed, refused or interrupted run no `.md` or temp file is left and an existing output is unchanged (4); a failure relays one message, never the traceback (5)
+- [ ] With `-f`, an output that is a symlink to another file is replaced by `os.replace` on the path as given: the link goes, its destination is byte-for-byte unchanged (Task 3 audit)
 
 **Verification:**
 - [ ] `make test`; `make check`
