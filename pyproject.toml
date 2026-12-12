@@ -1,0 +1,55 @@
+# Dev tools and their settings only: the command itself is standard library Python (SPEC.md,
+# Tech Stack) and is never installed as a package. Changing anything here or in uv.lock is an
+# owner commit (CONSTRAINTS.md, Floor).
+
+[project]
+name = "markitdown-converter"
+version = "0" # uv requires one; releases are versioned by their vX.Y.Z tag alone
+requires-python = ">=3.11"
+dependencies = []
+
+[dependency-groups]
+dev = ["diff-cover", "pyright", "pytest", "pytest-cov", "ruff"]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["lib", "tests"]
+# Vendored, never edited here (CONSTRAINTS.md, Exceptions, E1).
+extend-exclude = ["ai-library", "routewise", ".claude/agents", ".claude/skills"]
+
+[tool.ruff.lint]
+# PGH refuses a bare `# noqa`, `# ruff: noqa` and `# type: ignore` (CONSTRAINTS.md, Floor).
+select = ["B", "C90", "E", "F", "I", "N", "PGH", "PL", "PT", "RUF", "SIM", "UP", "W"]
+
+# The per-function limits in CONSTRAINTS.md, Enforced with numbers: Complexity.
+[tool.ruff.lint.mccabe]
+max-complexity = 8
+
+[tool.ruff.lint.pylint]
+max-branches = 8
+max-statements = 30
+max-args = 5
+max-returns = 4
+
+[tool.pyright]
+include = ["lib", "tests"]
+# lib/ holds scripts, not a package: tests import its modules by name, as pytest's pythonpath does.
+extraPaths = ["lib"]
+typeCheckingMode = "strict"
+pythonVersion = "3.11"
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+pythonpath = ["lib"]
+addopts = ["--strict-config", "--strict-markers", "-ra"]
+xfail_strict = true
+filterwarnings = ["error"]
+
+[tool.coverage.run]
+source = ["lib"]
+branch = true

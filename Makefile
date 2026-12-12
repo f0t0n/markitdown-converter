@@ -1,6 +1,6 @@
 # The one place this repo's checks and release steps run from: you, the pre-commit hook and
 # agents all call these targets. Each check recipe holds the literal command from the "Checked by"
-# column of CONSTRAINTS.md. The first spec adds lint, types, test and cover once it picks the stack.
+# column of CONSTRAINTS.md.
 # Works with GNU Make 3.81 (macOS) and 4.x (Linux): no .ONESHELL, !=, $(file) or .RECIPEPREFIX.
 
 SHELL := /bin/sh
@@ -10,15 +10,21 @@ Makefile: ;
 # Checks run in the listed order, cheapest first, even under `make -j`.
 .NOTPARALLEL:
 
-.PHONY: help doctor staged binaries secrets check version release-check release-notes tag
+.PHONY: help doctor setup staged binaries secrets shell lint types test cover check version release-check release-notes tag
+
+# One venv per platform: the macOS host and the Linux VM share this clone, and each needs its own
+# binaries. --locked fails when uv.lock no longer matches pyproject.toml; --exact removes from the
+# venv any package the lock doesn't hold (pytest would load a stray plugin).
+VENV := .venv-$(shell uname -s)-$(shell uname -m)
+UV_RUN := env UV_PROJECT_ENVIRONMENT=$(VENV) uv run --locked --exact
 
 help: ## List targets (default)
 	@echo "Targets (staged = checks only what is staged for commit; V = a semver version, e.g. V=1.2.0):"
-	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  %-14s %s\n", $$1, $$2}' $(firstword $(MAKEFILE_LIST))
+	@awk 'BEGIN {FS = ":.*## "} /^[a-z0-9-]+:.*## / {printf "  %-14s %s\n", $$1, $$2}' $(firstword $(MAKEFILE_LIST))
 
 doctor: ## Missing tools, and whether the pre-commit hook is on (read-only)
 	@missing=0; \
-	for tool in git gitleaks; do \
+	for tool in git gitleaks shellcheck uv; do \
 	  if ! command -v $$tool >/dev/null 2>&1; then \
 	    echo "doctor: $$tool not found: install it (macOS: brew install $$tool)" >&2; \
 	    missing=1; \
@@ -28,6 +34,9 @@ doctor: ## Missing tools, and whether the pre-commit hook is on (read-only)
 	  echo "doctor: notice: the pre-commit hook is off; turn it on once with: git config core.hooksPath .githooks"; \
 	fi; \
 	exit $$missing
+
+setup: ## Install the locked dev tools into this platform's venv
+	env UV_PROJECT_ENVIRONMENT=$(VENV) uv sync --locked
 
 staged:
 	@git diff --cached --quiet && echo "check: nothing is staged, so binaries and secrets check nothing" || true
@@ -52,7 +61,34 @@ secrets: ## gitleaks on staged changes, default rules only (staged)
 	  echo "secrets: $$found would change or skip gitleaks' rules: remove them (changing the rules is an owner decision, CONSTRAINTS.md)" >&2; exit 1; }
 	env -u GITLEAKS_CONFIG -u GITLEAKS_CONFIG_TOML gitleaks git --pre-commit --staged --redact --no-banner --ignore-gitleaks-allow
 
-check: doctor staged binaries secrets ## Everything the pre-commit hook runs
+# --norc: a .shellcheckrc in a parent folder or HOME could disable rules, so only the defaults count.
+# Every tracked file whose first line is a /bin/sh shebang, outside the vendored tools (CONSTRAINTS.md,
+# Exceptions, E1): names carry no spaces, so splitting on whitespace is safe.
+shell: ## shellcheck on every tracked POSIX sh script
+	@files=$$(git ls-files -z -- . ':!routewise' ':!ai-library' ':!.claude/agents' ':!.claude/skills' | xargs -0 awk 'FNR == 1 && /^#!\/bin\/sh/ {print FILENAME} {nextfile}') && \
+	[ -n "$$files" ] || { echo "shell: no tracked sh scripts found" >&2; exit 1; }; \
+	shellcheck --norc $$files
+
+# ruff's PGH catches the bare suppressions; these file-wide and coverage forms it can't (CONSTRAINTS.md, Floor).
+lint: ## ruff lint and format check (complexity limits in pyproject.toml), no file-wide suppressions
+	@! git grep -nE 'ruff: *noqa|pyright: *(basic|standard|off|report)|pragma: *no *cover' -- lib tests || { \
+	  echo "lint: file-wide or coverage suppressions are not allowed: use a one-line '# noqa: RULE - reason' (CONSTRAINTS.md, Floor)" >&2; exit 1; }
+	$(UV_RUN) ruff check
+	$(UV_RUN) ruff format --check
+
+types: ## pyright, strict
+	$(UV_RUN) pyright
+
+# The old report goes first: a run that collects no data writes none, and cover must not read a stale one.
+test: ## The full pytest suite, with coverage.xml for cover
+	rm -f coverage.xml
+	$(UV_RUN) pytest --cov --cov-report=xml:coverage.xml
+
+# HEAD is the base of the commit being made: the hook passes git's index, so staged lines count.
+cover: test ## At least 90% of the lines changed since HEAD covered
+	$(UV_RUN) diff-cover coverage.xml --compare-branch=HEAD --fail-under=90
+
+check: doctor staged binaries secrets shell lint types test cover ## Everything the pre-commit hook runs
 
 # Releases (AGENTS.md, Workflow): semver tags vX.Y.Z on main, notes from CHANGELOG.md.
 # V comes from the command line (make exports it to recipes), so recipes read it as "$$V".
