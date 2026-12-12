@@ -40,12 +40,17 @@ binaries: ## Staged binary diffs, whose text gitleaks never sees (staged)
 
 # gitleaks reads a root .gitleaks.toml as its config, a root .gitleaksignore as findings to skip
 # (whatever --gitleaks-ignore-path says, tested with 8.30.1) and inline gitleaks:allow markers:
-# any of them could switch the scan off, so only its default rules count.
+# any of them could switch the scan off, so only its default rules count. The test on disk is what
+# gitleaks opens (on macOS .GITLEAKSIGNORE opens as .gitleaksignore); git's icase match adds a
+# tracked one deleted from disk. GITLEAKS_CONFIG(_TOML) would replace the rules too.
 secrets: ## gitleaks on staged changes, default rules only (staged)
-	@found=$$(git ls-files --cached --others -- .gitleaks.toml .gitleaksignore) && [ -z "$$found" ] || { \
-	  printf '%s\n' "$$found" >&2; \
-	  echo "secrets: these would change or skip gitleaks' rules: remove them (changing the rules is an owner decision, CONSTRAINTS.md)" >&2; exit 1; }
-	gitleaks git --pre-commit --staged --redact --no-banner --ignore-gitleaks-allow
+	@found=$$(git ls-files --cached --others -- ':(icase).gitleaks.toml' ':(icase).gitleaksignore') && \
+	for name in .gitleaks.toml .gitleaksignore; do \
+	  if [ -e "$$name" ] || [ -L "$$name" ]; then found="$$found $$name"; fi; \
+	done; \
+	[ -z "$$found" ] || { \
+	  echo "secrets: $$found would change or skip gitleaks' rules: remove them (changing the rules is an owner decision, CONSTRAINTS.md)" >&2; exit 1; }
+	env -u GITLEAKS_CONFIG -u GITLEAKS_CONFIG_TOML gitleaks git --pre-commit --staged --redact --no-banner --ignore-gitleaks-allow
 
 check: doctor staged binaries secrets ## Everything the pre-commit hook runs
 
