@@ -44,9 +44,9 @@ One task per `/agent-skills:build`: a failing test first, then the code, then `r
 **Estimated scope:** M
 
 ### Checkpoint A: Foundation
-- [ ] `make check` passes; every check row proven; hook ≤ 30 s
-- [ ] Owner runs a `tmp/` script (written here) that checks, against an existing release using `export-ignore` (the owner's ai-library): `gh release download --archive=tar.gz -O -` streams a tarball to stdout, and the tarball omits `export-ignore` paths. Result read from `tmp/output.txt`; if either fails, the spec's fallback is planned into Task 13
-- [ ] Review with the owner
+- [x] `make check` passes; every check row proven; hook ≤ 30 s
+- [x] Owner runs a `tmp/` script (written here) that checks, against an existing release using `export-ignore` (the owner's ai-library): `gh release download --archive=tar.gz -O -` streams a tarball to stdout, and the tarball omits `export-ignore` paths. Result read from `tmp/output.txt`; if either fails, the spec's fallback is planned into Task 13. Both passed (ai-library v0.12.0): no fallback
+- [x] Review with the owner
 
 ## Phase 2: The command
 
@@ -234,7 +234,7 @@ One task per `/agent-skills:build`: a failing test first, then the code, then `r
 
 ### Task 13: The README one-liner and the install docs
 
-**Description:** README: Install (the one-liner; from a clone `make install`), Update (re-run either), Uninstall (`make uninstall`, or the installation's `uninstall`), Development (`bin/convert-to-markdown`, dev images, `make clean`). `tests/fake_gh` and a test that runs the one-liner extracted verbatim from README with `sh -c`. Apply Checkpoint A's fallback if `-O -` didn't stream.
+**Description:** README: Install (the one-liner; from a clone `make install`), Update (re-run either), Uninstall (`make uninstall`, or the installation's `uninstall`), Development (`bin/convert-to-markdown`, dev images, `make clean`). `tests/fake_gh` and a test that runs the one-liner extracted verbatim from README with `sh -c`. The one-liner pipes `-O -` into `tar` (proven at Checkpoint A).
 
 **Acceptance criteria:**
 - [ ] The one-liner installs; a second run with a newer tag updates (one build, old image pruned); a failing `gh` leaves an empty `DEST.new` and the next run prints the `rm -r` hint

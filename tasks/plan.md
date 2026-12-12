@@ -76,13 +76,13 @@ After Task 1, Tasks 2, 3 and 9 are independent of each other. Task 10 needs both
 Details, acceptance criteria and verification per task: `tasks/todo.md`.
 
 ### Phase 1: Foundation
-- [ ] Task 1: Dev toolchain and the code checks in `make check` (owner commit)
+- [x] Task 1: Dev toolchain and the code checks in `make check` (owner commit)
 - [x] Task 2: Test isolation fixture and the Makefile/hook check tests (B1)
 
 ### Checkpoint A: Foundation
-- [ ] `make check` passes and fails on a deliberate lint, format, type, test and coverage violation; hook ≤ 30 s
-- [ ] Owner runs the `tmp/` host check for `gh release download --archive=tar.gz -O -` streaming and GitHub tarballs honouring `export-ignore` (the spec's two unproven premises; fail fast)
-- [ ] Review with the owner
+- [x] `make check` passes and fails on a deliberate lint, format, type, test and coverage violation; hook ≤ 30 s
+- [x] Owner runs the `tmp/` host check for `gh release download --archive=tar.gz -O -` streaming and GitHub tarballs honouring `export-ignore` (the spec's two unproven premises; fail fast)
+- [x] Review with the owner
 
 ### Phase 2: The command
 - [ ] Task 3: Output path rules (`lib/paths.py`)
@@ -122,7 +122,7 @@ Details, acceptance criteria and verification per task: `tasks/todo.md`.
 
 | Risk | Impact | Mitigation |
 |------|--------|------------|
-| `gh release download -O -` doesn't stream, or GitHub's tarball ignores `export-ignore` | High: the no-clone install breaks or ships dev files | Host check at Checkpoint A against an existing release that uses `export-ignore` (the owner's ai-library); the spec's fallback (`DEST.new/.release.tar.gz`) is ready |
+| `gh release download -O -` doesn't stream, or GitHub's tarball ignores `export-ignore` | High: the no-clone install breaks or ships dev files | Host check at Checkpoint A against an existing release that uses `export-ignore` (the owner's ai-library); cleared: both held on the host (ai-library v0.12.0) |
 | Hook exceeds 30 s once Makefile and install tests build temp git repos | Med | Measure at every checkpoint (`time git commit`); share one temp repo per module with a session fixture; move the slowest to `/agent-skills:test` per CONSTRAINTS.md, never drop them |
 | Tests leak into the real index, `HOME`, Docker or `gh` (auditor finding) | High: corrupt commits, deleted images | Task 2's isolation fixture comes before any test that runs git or a fake; a test proves an absolute `GIT_INDEX_FILE` is ignored |
 | `uv lock` / `uv sync` need PyPI from the VM | Med: Task 1 blocks | Task 1 tries it first; if PyPI is unreachable, the owner allows it in the network policy (the venv is per platform, so the host can't install for the VM) |
