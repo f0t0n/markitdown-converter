@@ -1,0 +1,363 @@
+# Spec: convert-to-markdown — V1 (v0.1.0)
+
+Status: proposed (2026-12-12). Interface designed with the `software-architect` agent from the owner's brief, over several rounds (the core command, the options, the Makefile split, then distribution and image lifecycle); markitdown facts read from its repo (README, raw `Dockerfile`, `__main__.py`, `_markitdown.py`) on 2026-12-12.
+
+## Decisions
+
+The owner's answers of 2026-12-12; each shapes a section below.
+
+1. **Name:** `convert-to-markdown` (the owner chose it over `convert2markdown`, which is ambiguous when heard).
+2. **Runtime:** Python ≥ 3.11, standard library only, behind a POSIX sh entry script. The macOS host has Python 3.13 and uv 0.11.6.
+3. **Overwrite:** an existing output file is refused with a message unless `-f` is given.
+4. **No network in the container.** Speech transcription needs a web service and isn't wanted. Audio doesn't convert at all in V1: upstream's image lacks the `flac` tool markitdown's audio converter needs, so it fails (exit 1) with or without network (host proof, 2026-12-12).
+5. **Image source:** upstream's Dockerfile at git tag `v0.1.10`, not `main` and not `markitdown:latest`. The first run needs GitHub and PyPI; upstream installs unpinned dependencies, so two builds of the same tag can differ in dependency versions.
+6. **Public interface:** the exit codes and the stdout/stderr contract below are approved as what callers rely on.
+7. **markitdown options:** only an option that works offline and leaves stdout as the Markdown alone is exposed, under markitdown's own name, as this tool's flag. V1 exposes `--keep-data-uris`. No general passthrough: some of markitdown's flags (`-v`, `--list-plugins`, `-o`) would save their own output, or nothing, as the `.md` and still exit 0.
+8. **One input per call.** Batch conversion is a shell loop for now.
+9. **Makefile for setup and releases, the command for converting.** `make build` and `make rebuild` call `bin/convert-to-markdown --prepare` and `--rebuild` (then remove older dev images, Decision 12), so the image name, source and build command live only in `lib/docker.py`; the flags stay in the command for agents. No `make convert` wrapper: make turns every failed recipe into exit 2 (losing codes 1, 3, 4, 5), can print on stdout, and has no positional arguments; `make help`'s first line points at the command instead.
+10. **`make release V=X.Y.Z`** is the owner's one host command to publish a release: it creates the tag if it is missing, pushes `main` and the tag together, and creates the GitHub Release; re-running it after a failure finishes the job. `make tag` stays as the agents' last Ship step in the VM.
+11. **Regular use is an installation, not a clone; clones are for development.** A release is exported (never cloned) into `~/.local/share/convert-to-markdown/` and linked from `~/.local/bin/convert-to-markdown`; both paths are fixed, with no override. Two ways in, one installer: from a clone, `make install` / `make update` export the newest pushed release tag with `git archive`; with no clone, a README one-liner downloads the GitHub Release's source tarball with `gh`. Both unpack into a staging folder and run the `install` script it ships, so the install rules live once (`lib/install.py`). Re-running either is the update: it installs the newest release over the old one, builds that release's image only if it is missing (always, after a `MARKITDOWN_VERSION` bump) and removes the older ones. "Newest" means this tool's newest release, never markitdown's newest upstream. The installation ships an `uninstall` script; `make uninstall` runs it.
+12. **One image per context, nothing left behind.** An installation (it holds an `INSTALLED` file, written only by the installer) uses the repository `markitdown-converter`; anything else (every clone or worktree, the tests) uses `markitdown-converter-dev`. Each side removes only its own repository's images: installing and updating keep only the current regular image and uninstalling removes them all; in a clone, `make build`, `make rebuild` and `make e2e` keep only the current dev image and `make clean` removes them all. Dev work never touches the image regular use runs, and no old version of either is left behind by those commands. Clones share the dev repository, so a `make build` in a worktree on another markitdown version removes this one's dev image, which rebuilds on next use (accepted by the owner).
+
+## Objective
+
+A command that converts one document (PDF, Word, PowerPoint, Excel, HTML, CSV, JSON, XML, EPUB, ZIP, ...) to Markdown with [markitdown](https://github.com/microsoft/markitdown), running markitdown in a Docker container so nothing but Docker and Python is needed on the machine.
+
+**Users:** the owner at a terminal, and coding agents calling it as a deterministic tool. Both read `--help`; agents rely on the exit codes and on stdout holding exactly the result.
+
+**Done looks like:** `bin/convert-to-markdown report.pdf` writes `report.md` next to `report.pdf` on a machine that has never built the image (it builds it once, then converts), and every later run converts without building.
+
+### Command
+
+```
+convert-to-markdown [-o PATH|-] [-f] [--keep-data-uris] [--rebuild] INPUT
+convert-to-markdown --prepare      # build the image if it is missing, then exit
+convert-to-markdown --rebuild      # rebuild the image from scratch, then exit
+convert-to-markdown -h | --help
+```
+
+| Option | Behaviour |
+|---|---|
+| `INPUT` | One path to an existing regular file (symlinks followed). A directory, `-` or a URL is refused (exit 2). |
+| `-o, --output PATH` | A file path, an existing directory, a path ending in `/`, or `-` for stdout. Default: next to `INPUT`. |
+| `-f, --force` | Replace an existing output file. |
+| `--keep-data-uris` | (markitdown option) Keep images embedded in the document (DOCX, PPTX, ...) inline as base64 data URIs; by default markitdown cuts them short, which keeps the output small. |
+| `--prepare` | Build the image only if it is missing, then exit: 0 when ready, 4 or 5 as for a conversion. The warm-up before a batch and a health check in one. Not with `INPUT` or `--rebuild` (exit 2). |
+| `--rebuild` | Rebuild the image from scratch (`docker build --pull --no-cache`): after a version bump or a broken image. With `INPUT`, then convert; alone, exit. Slow, needs the network, and may pick up newer dependency versions. |
+| `-h, --help` | The full help (see Help). |
+
+markitdown is always given `-x <INPUT's last suffix>` (for example `-x .pdf`) when `INPUT` has a suffix, since on stdin it otherwise guesses the type from content alone, and `--keep-data-uris` when given. No other markitdown option is passed.
+
+**Unknown extensions are not refused before Docker:** markitdown also detects types from content, so a file with no suffix or plain text may still convert. Exit 1 says it couldn't.
+
+**The suffix decides the converter:** markitdown follows the `-x` hint over the content, so a misnamed file converts as the wrong type and still exits 0 (the host proof's PDF named `.txt` came out as raw PDF text). `--help` says so in one line.
+
+### Output path rules (checked in this order, all before Docker is called)
+
+1. `INPUT` must exist and be a regular file, else exit 2.
+2. No `-o`: the output is `INPUT` with its last suffix replaced by `.md`, in `INPUT`'s folder (`a.pdf` → `a.md`, `a.tar.gz` → `a.tar.md`, `README` → `README.md`).
+3. `-o -`: the Markdown goes to stdout; rules 8 and 9 don't apply.
+4. `-o` ends in `/`: it must be an existing directory, else exit 2; the output is `DIR/<stem>.md`.
+5. `-o` names an existing directory: the output is `DIR/<stem>.md`.
+6. `-o` has a suffix: it is the output file exactly as given, whatever the extension. Its parent must be an existing directory, else exit 2. The tool never creates directories.
+7. `-o` has no suffix and doesn't exist: exit 2, "ambiguous: end it with / for a directory, or give the file an extension".
+8. The output is the same file as `INPUT`: exit 2, even with `-f`.
+9. The output exists: a regular file is exit 3 with a message naming `-f`, unless `-f` is given; anything else (a directory, a socket) is exit 2.
+
+### Exit codes
+
+One `IntEnum` in the code is the only home of this table; `--help` prints it from there.
+
+| Code | Meaning | What the caller does |
+|---|---|---|
+| 0 | Written (or printed with `-o -`), or the image is ready (`--prepare`, `--rebuild`) | — |
+| 1 | Conversion failed: markitdown exited non-zero (unsupported or corrupt input); nothing written | Check the input |
+| 2 | Usage: bad arguments or paths | Fix the call |
+| 3 | The output exists | Re-run with `-f` |
+| 4 | Docker unavailable: no `docker` on `PATH`, or the daemon is unreachable | Start Docker |
+| 5 | Image build failed, or the image is unusable | Check the network, then `--rebuild` |
+| 130 | Interrupted (Ctrl-C) | — |
+
+### Output streams
+
+- **stdout:** on a successful conversion, exactly one line: the absolute path written. With `-o -`, the Markdown only. On failure, and for `--prepare` or `--rebuild` alone, nothing.
+- **stderr:** everything else: `convert-to-markdown: error: ...` lines, `docker build` output, and one notice line before an automatic build (it says the build takes a few minutes and about 1 GB of disk).
+- **markitdown's errors:** a failed conversion raises a Python exception, so markitdown prints a traceback (about 1.7 KB) on its stderr; an argument error prints one line on its stdout instead (host proof, section 4). The tool captures both and relays only the message: `convert-to-markdown: error: conversion failed: <message>`, where the message is the traceback's final `markitdown._exceptions.<Name>: ...` line and any lines after it (FileConversionException lists each converter's failure there), else the captured text whole.
+- No prompts, no colour, no TTY detection, no `-t` on `docker run`: the same call gives the same streams whether a person or an agent runs it.
+
+### Writing the output
+
+The container's stdout streams into a temp file (`.<name>.<random>.tmp`) in the output's folder (in the system temp folder for `-o -`). On exit 0 the tool gives it the mode the umask allows and moves it into place with `os.replace` (or copies it to stdout). On any failure the temp file's contents become the relayed message when the container's stderr is empty (markitdown's argument errors, Output streams), and are dropped otherwise; on every exit, Ctrl-C included, the temp file is removed. A failed or interrupted conversion never leaves a partial or error-filled `.md`, and never touches an existing output.
+
+### The image
+
+- One constant, `MARKITDOWN_VERSION = "0.1.10"`, gives the image tag `0.1.10` and the build source `https://github.com/microsoft/markitdown.git#v0.1.10`. Bumping it is a new image, built on the next run.
+- **The repository depends on the context** (Decision 12): `REPOSITORY = "markitdown-converter"` and `DEV_REPOSITORY = "markitdown-converter-dev"` sit beside `MARKITDOWN_VERSION`, and `repository(root)` returns `REPOSITORY` only when the tool's root (the folder holding `bin/` and `lib/`) holds a regular file `INSTALLED`, else `DEV_REPOSITORY`. `image(root)` is `<repository>:<MARKITDOWN_VERSION>`. Nothing else spells either name: the Makefile, `install.py`, `images.py`, e2e and the tests all go through these. `INSTALLED` is never tracked; a test in `make check` asserts the repo root resolves to the dev repository. A user who deletes `INSTALLED` by hand turns the installation into a dev context (its images then belong to `make clean`), and `install`/`uninstall` refuse the folder as not ours.
+- Each conversion and `--prepare`: `docker image inspect` the image. If it is missing: `docker version` to tell a stopped daemon (exit 4) from a missing image, print one notice line to stderr, then `docker build --label io.github.f0t0n.markitdown-converter=1 -t <image> <source>` (exit 5 if it fails; `--rebuild` carries the same label). Two first runs at once both build the same tag; that is accepted, without a lock.
+- The conversion: `docker run --rm -i --pull never --network none --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp <image> [-x .ext] [--keep-data-uris]`, stdin from `INPUT`. `--pull never` stops Docker from fetching a Docker Hub image of the same name. Docker's exit 125 maps to 4, 126 and 127 to 5, any other non-zero to 1. The host proof (`tmp/prove-docker.sh`, 2026-12-12, Docker Desktop 29.10.1, arm64) converted every format in Formats with all these flags on, so all stay.
+- The build from the git URL works on Docker Desktop: 100 s, an image of 1.04 GB, running as `nobody:nogroup` with entrypoint `markitdown`.
+- `remove_images(repository, keep)` lists `docker image ls <repository> --filter label=io.github.f0t0n.markitdown-converter=1 --format '{{.Repository}}:{{.Tag}}'` (an exact repository match, so the dev and regular repositories never match each other, and the label, so an unrelated image someone tagged `markitdown-converter` is never touched) and removes each image but `keep` with `docker image rm <ref>`, never `-f`: Docker refuses an image a running container uses, so a conversion in progress keeps its image, which is reported and removed by a later run. It returns the refs it couldn't remove. The caller names the repository at the call. It never runs `image prune`, `system prune` or `builder prune`.
+- **Who removes images:**
+
+  | Context | Repository | Removes other versions (keep current) | Removes all |
+  |---|---|---|---|
+  | Installation | `markitdown-converter` | the installer, on every install and update | the shipped `uninstall` |
+  | Clone | `markitdown-converter-dev` | `make build`, `make rebuild` | `make e2e` (before its first-run build), `make clean` |
+
+  `--rebuild` also removes the image it replaced: it reads the old image ID first and, after the build, runs `docker image rm <old-id>` only if that ID changed **and has no tags left** (a dev and a regular build of one version can share an ID through the build cache; removing it by ID would delete the other context's image). Otherwise `docker build -t` over the tag would leave the old one behind untagged, 1 GB. A conversion, `--prepare` and the automatic build never remove an image.
+- **Any change to how the image is built changes its tag.** Today `MARKITDOWN_VERSION` defines the build completely; a later change that keeps the version (a vendored Dockerfile, say) must add a tag suffix, or `--prepare` would keep the stale image.
+- `lib/images.py` is a private entry for the clone's Makefile only (`prune`: keep this clone's current image; `remove`: keep none; both on `repository(root)`), run through `lib/run-python`. The installer and `uninstall` call `remove_images` in-process. Neither is part of the command's interface: agents can't delete images through `convert-to-markdown`.
+
+### Formats
+
+A `FORMATS` constant in `lib/docker.py`, beside `MARKITDOWN_VERSION` (both change on an upstream bump), lists the format families and their extensions. `--help` prints it as advice, not a closed list: markitdown also detects content, and the exit code is the real answer. From the v0.1.10 image (host proof: section 2c's converter listing, plus section 3's conversions; the listing misses converters that don't declare their extensions, such as Excel's):
+
+| Family | Extensions | Note |
+|---|---|---|
+| PDF | `.pdf` | converted in the proof |
+| Word | `.docx` | converted; not `.doc` |
+| PowerPoint | `.pptx` | not `.ppt` |
+| Excel | `.xlsx` | converted; one table per sheet |
+| HTML | `.html .htm` | converted |
+| CSV | `.csv` | converted, as a table |
+| Text, Markdown, JSON | `.txt .text .md .markdown .json .jsonl` | passed through as text (JSON converted) |
+| XML | `.xml` | passed through as text (converted) |
+| Jupyter | `.ipynb` | |
+| Outlook | `.msg` | |
+| EPUB | `.epub` | |
+| ZIP | `.zip` | each member converted (converted) |
+| Images | `.jpg .jpeg .png` | metadata only (PNG converted) |
+
+Audio (`.wav .mp3 .m4a .mp4`) is listed by markitdown but fails in this image (Decision 4), so it is left out.
+
+### Help
+
+`--help` holds, in this order: usage; a one-paragraph description (markitdown 0.1.10, sandboxed, no network); Formats, with the line that the suffix decides the converter; the options (markitdown's own marked "(markitdown option)"); the output path rules; examples (default, `-o dir/`, `-o file.md`, `-o -`, `-f`, `--keep-data-uris`, a `--prepare` warm-up for agents); the stdout/stderr contract; the exit codes; and the image (its name: `markitdown-converter:0.1.10` when run from an installation, `markitdown-converter-dev:0.1.10` from a clone; when it is built and what that costs, the pinned markitdown version, the sandbox flags, and that audio isn't supported).
+
+## Tech Stack
+
+- Python ≥ 3.11, standard library only, in `lib/`; a POSIX sh entry `bin/convert-to-markdown`.
+- Docker (Docker Desktop on the macOS host), markitdown v0.1.10 built from upstream's Dockerfile.
+- Dev tools, locked in `uv.lock` (owner commit): ruff, pyright, pytest, pytest-cov, diff-cover; shellcheck and gitleaks from the system.
+
+## Commands
+
+```sh
+bin/convert-to-markdown report.pdf                   # → report.md beside it; prints its absolute path
+bin/convert-to-markdown -o notes/ report.pdf         # → notes/report.md
+bin/convert-to-markdown -o out.md -f report.pdf      # → out.md, replacing it
+bin/convert-to-markdown -o - report.pdf | less       # Markdown on stdout
+bin/convert-to-markdown --keep-data-uris deck.pptx   # → deck.md with its images inline
+bin/convert-to-markdown --prepare                    # make sure the image exists (agents: before a batch)
+
+# regular use, from a clone (host); without a clone, see README's one-liner
+make install   # export the newest pushed release into ~/.local/share/convert-to-markdown, build its image, link it, remove older regular images
+make update    # host only (it fetches): git fetch --tags origin, then make install
+make uninstall # run the installation's own uninstall: link, folder, every markitdown-converter image (dev images untouched)
+
+# development (dev images: markitdown-converter-dev)
+make build     # bin/convert-to-markdown --prepare, then remove older dev images (optional; the first conversion builds)
+make rebuild   # bin/convert-to-markdown --rebuild, then remove older dev images
+make clean     # remove every markitdown-converter-dev image
+make setup     # uv sync --locked: dev tools in this platform's venv
+make lint      # ruff check + ruff format --check
+make types     # pyright strict
+make test      # full pytest suite with coverage XML
+make check     # what the pre-commit hook runs: doctor, binaries, secrets, shell, lint, types, tests, cover
+make e2e       # (make help's target regex gains digits so it lists e2e) macOS host only: real Docker; removes every dev image, then rebuilds and converts; regular images untouched
+
+# releases
+make tag V=X.Y.Z       # agents, in the VM: release-check, then the local tag; prints "publish on the host: make release V=X.Y.Z"
+make release V=X.Y.Z   # owner, on the macOS host: see Releasing
+```
+
+### Install, update, uninstall
+
+Regular use runs from an **installation**: a release's export in `DEST = ~/.local/share/convert-to-markdown`, linked from `LINK = ~/.local/bin/convert-to-markdown` → `DEST/bin/convert-to-markdown`. Git clones are for development only. Both paths are fixed and, with `INSTALLED`, `install <tag>` and `uninstall`, form the surface shared between releases: an older release's Makefile or a README line runs a newer release's scripts, so none of them is ever renamed.
+
+**What a release ships** (the tag's `.gitattributes` marks everything else `export-ignore`, so `git archive` and GitHub's source tarball hold the same set): `bin/`, `lib/`, `install`, `uninstall`, `README.md`, `LICENSE`, `CHANGELOG.md`. `tests/test_archive.py` asserts that exact top-level set from `git archive $(git write-tree)` (the index, so the hook sees staged files) and that `INSTALLED` isn't in it. `.gitattributes` decides what installs, so it is an owner commit (Boundaries).
+
+**Two ways in, one installer:**
+
+| Path | Who | Gets the release | Then |
+|---|---|---|---|
+| A. From a clone | `make install` (host); `make update` = `git fetch --tags origin`, then `make install` | the newest semver `vX.Y.Z` tag whose commit is an ancestor of `origin/main` (pushed); `git archive --format=tar.gz <tag>` unpacked into `DEST.new` | `DEST.new/install <tag>` |
+| B. No clone | the README one-liner (below), re-run to update | `gh release view` for the newest tag; `gh release download <tag> --archive=tar.gz` unpacked (`--strip-components=1`) into `DEST.new` | `DEST.new/install <tag>` |
+
+Both create `DEST.new` with `mkdir` (not `-p`), so a leftover staging folder is refused with the `rm -r` command to clear it, and both check that `DEST.new/install` arrived before running it (sh has no `pipefail`, and macOS tar accepts empty input as an empty archive). The semver sort is the one `release-check` uses, moved into one make variable both share; no pushed tag refuses with "no release yet". Path B needs `gh` logged in; `gh` handles the token, so it never appears on a command line, and the repo may be private. If the repo turns public, README may add a `curl -fsSL --proto '=https'` line for machines without `gh`.
+
+Not yet proven on the host: that `gh release download --archive=tar.gz -O -` writes the tarball to stdout, and that GitHub's tarball honours `export-ignore`. The task that writes the one-liner checks both with a short `tmp/` script for the owner; if `-O -` doesn't stream, the line downloads to `DEST.new/.release.tar.gz` (inside the staging folder, so within the allowed paths), unpacks it there and removes it. `.gitattributes`, `test_archive.py`, `install` and `uninstall` land before the v0.1.0 tag, so the first release already installs.
+
+README's one-liner (tested verbatim, Testing Strategy):
+
+```sh
+r=f0t0n/markitdown-converter; t=$(gh release view -R "$r" --json tagName -q .tagName) && d="$HOME/.local/share/convert-to-markdown.new" && mkdir -p "${d%/*}" && { mkdir "$d" || { echo "a leftover from an earlier try: rm -r '$d', then run this again" >&2; false; }; } && gh release download "$t" -R "$r" --archive=tar.gz -O - | tar -xz --strip-components=1 -C "$d" && [ -f "$d/install" ] && "$d/install" "$t"
+```
+
+**The installer**, `install <tag>` (POSIX sh → `lib/run-python lib/install.py install "$@"`), in order:
+
+1. `HOME` set and the argument matches `^v[0-9]+\.[0-9]+\.[0-9]+$`, else exit 2.
+2. Its own root, resolved, is exactly `DEST.new` and holds no `.git`, else exit 2 ("run it through make install or the README line"), touching nothing: `./install` in a clone can never move the clone.
+3. `LINK` holds nothing, our link (`readlink`, without `-f`, is exactly `DEST/bin/convert-to-markdown`), or a broken link with that same target; anything else (a live link elsewhere, a file, a folder) → exit 2, naming it.
+4. `DEST` is absent or holds `INSTALLED`, else exit 2 ("not ours"). A leftover `DEST.old` is removed.
+5. Write `DEST.new/INSTALLED` holding the tag.
+6. `DEST.new/bin/convert-to-markdown --prepare`: with the marker it builds the regular image, only if missing (after a version bump it always is; otherwise nothing is built). Exit 4 or 5 → the installer exits 1.
+7. Swap: `DEST` → `DEST.old`, `DEST.new` → `DEST`, remove `DEST.old`. The link's target never changes. If the second move fails, `DEST` is moved back; if that fails too, the message gives the `mv` command.
+8. `mkdir -p ~/.local/bin`; create the link, or replace the broken one.
+9. `remove_images(REPOSITORY, keep=image(DEST))` in-process: one regular image left; one in use is kept with a warning.
+10. Print `installed vX.Y.Z (was vA.B.C)` or `installed vX.Y.Z`; then the `export PATH="$HOME/.local/bin:$PATH"` line if `~/.local/bin` isn't on `PATH` (shell startup files are never edited).
+
+After a refusal in step 3 or 4, or a failure in 5 or 6, the installer removes `DEST.new` (proved its own by step 2) and leaves the old installation and its image untouched; Ctrl-C after step 2 and before the swap does the same (before step 2 it removes nothing). A failed build therefore costs nothing: the old release keeps working, and a re-run retries. The installer ignores SIGINT across the two renames of step 7, so Ctrl-C can't split the swap. **Every removal** (`DEST.new`, `DEST.old`, `DEST`, the link) `lstat`s the fixed path, refuses a symlink where a folder is expected, and never removes a resolved target.
+
+**`uninstall`** (shipped; POSIX sh → `lib/run-python lib/install.py uninstall`), in order:
+
+1. Its own root is exactly `DEST` and holds `INSTALLED`, else exit 2.
+2. `LINK`: anything but ours (as in install step 3; a broken link with our target counts as ours, since the target is a fixed path) → exit 2, nothing touched. Ours → removed; absent → fine.
+3. `remove_images(REPOSITORY, keep=None)` in-process. No `docker` on `PATH` counts as nothing to remove. A stopped daemon or an image in use → exit 1, keeping `DEST` (its code is needed for a re-run, which finishes).
+4. Remove `DEST`, `DEST.new` and `DEST.old`. Print a line that Docker's build cache is shared by all projects (`docker builder prune` is the owner's choice).
+
+Dev images are never touched; `make clean` is for those, and `make uninstall clean` does both. `make uninstall` runs `DEST/uninstall` if it exists, else prints `not installed` and exits 0; without any clone, README gives `~/.local/share/convert-to-markdown/uninstall`.
+
+**Exit codes** of `install` and `uninstall` (prefix `convert-to-markdown install:` / `uninstall:`): 0 done; 1 a step failed and the old state is intact (install) or images remain (uninstall); 2 refused, nothing changed but the removal of `DEST.new` (install steps 3 and 4; steps 1 and 2 leave it in place); 130 interrupted. The Makefile targets promise only zero or non-zero (make reports any failure as 2), with the reason on stderr. The exit-code contract callers rely on stays the command's.
+
+**Updating is re-installing.** There is no shipped `update`: re-running the one-liner or `make update` installs the newest release over the old one; the installer builds only when the pinned version changed and always prunes. No step runs `--rebuild`: `--pull --no-cache` would slow every update and pick up newer unpinned dependencies. Agents never run `make install`, `make update` or `make uninstall`: they fetch, run fetched code or write outside the project (AGENTS.md, Workflow).
+
+**Dev clones** need no install: `bin/convert-to-markdown` works in place, on `markitdown-converter-dev` images (Decision 12).
+
+The tasks that build these also write README's Install (both ways: the one-liner, and from a clone `make install`), Update (re-run either) and Uninstall sections (`make uninstall`, or the installation's `uninstall` without a clone) and its Development notes (`bin/convert-to-markdown`, dev images, `make clean`); AGENTS.md's line that a release is a tag whose export is the installation (replacing "not a package or an archive"), and that `install`, `update`, `uninstall` and `release` are the owner's host commands; and the owner's `.gitattributes` commit, with the exact command handed to the owner. The `auditor` reviews `lib/install.py` (the own-root check before any `rm`, the `DEST.new`/`DEST.old` removals, link checks, quoting), the Makefile recipes and the one-liner (token path, tar extraction).
+
+### Releasing (`make release V=X.Y.Z`)
+
+Every step that can fail without side effects runs first, and each checks whether it is already done, so a re-run after a failure finishes the job:
+
+| Step | Behaviour | On failure |
+|---|---|---|
+| 1. `gh` usable | `command -v gh` and `gh auth status` | stops: "run on the macOS host with gh logged in" (this is what stops it in the VM, before any write) |
+| 2. Tag | missing: `$(MAKE) tag` (all of `release-check`); present: on `main`, clean tree, and the tag's commit is HEAD | stops; a tag not at HEAD is named, with `git tag -d vV` to re-tag (it isn't pushed yet) |
+| 3. Push | `git push --atomic origin main vV` (both refs or neither; a remote `main` that moved ahead refuses it, so no fetch is needed) | stops; the local tag stays, and a re-run pushes again |
+| 4. Release | `gh release view vV` succeeds: say so, exit 0. Else read `$(MAKE) -s release-notes` into a variable, refuse empty notes, then `gh release create vV --verify-tag --title vV --notes-file -` | stops; a re-run's push is a no-op, then it creates the Release |
+
+The tag is the release: no asset is uploaded, since GitHub's source tarball of the tag is expected to honour `.gitattributes` (checked on the host by the one-liner task's `tmp/` script) and is what the one-liner installs. The notes are read before `gh` runs because `/bin/sh` has no `pipefail`: piping a failed `release-notes` straight into `gh` would publish empty notes. Agents never run `make release` (AGENTS.md, Workflow). The `auditor` reviews the recipe: it pushes and publishes with the owner's credentials. The task that adds it also updates AGENTS.md (Ship ends with the owner's `make release`; agents never run it), CONSTRAINTS.md (the Release row: also run by `make tag` and `make release`; the SHIP row) and README (Releases: `make release`, and that it needs `gh` logged in).
+
+`bin/convert-to-markdown` resolves its own symlinks (so a symlink on `PATH` works) and `exec`s `lib/run-python lib/cli.py "$@"`. `lib/run-python` runs `python3` if it is 3.11+, else `uv run --no-project --python '>=3.11'`, else exits 2 naming both; `install`, `uninstall` and the Makefile (for `lib/images.py`) use it too.
+
+## Project Structure
+
+```
+bin/convert-to-markdown → the command (POSIX sh): resolves its symlinks, execs lib/run-python lib/cli.py
+install, uninstall      → shipped at the release root (POSIX sh): exec lib/run-python lib/install.py install|uninstall
+lib/cli.py              → the CLI contract: argparse, help text, ExitCode, error → exit code, the atomic write
+lib/paths.py            → resolve_output(input, output, force): the output path rules, pure
+lib/docker.py           → MARKITDOWN_VERSION, REPOSITORY, DEV_REPOSITORY, repository(root), image(root), FORMATS, build source, ensure_image(), convert(), remove_images(repository, keep); raises DockerUnavailable, BuildFailed, ConversionFailed
+lib/install.py          → the installer and uninstaller: own-root and ownership checks, INSTALLED, --prepare, swap, link, prune
+lib/images.py           → private entry for the clone's Makefile: `prune` (keep this clone's current image) or `remove` (keep none)
+lib/run-python          → POSIX sh: the one Python 3.11+ lookup (python3, else uv)
+.gitattributes          → export-ignore for everything a release doesn't ship (owner commit)
+INSTALLED               → untracked; written only into an installation by the installer, holding its tag
+tests/                  → pytest: test_paths.py, test_cli.py, test_entry.py, test_checks.py (Makefile checks, release and hook, B1), test_archive.py (what a release ships), test_install.py (installer, uninstall, Makefile targets, the README one-liner)
+tests/fake_docker       → a fake `docker` put first on PATH, keeping image state (ls, rm and its in-use refusal, inspect); env vars pick its behaviour; logs its argv
+tests/fake_gh           → a fake `gh` serving a `git archive` tarball for `release view` / `release download`; logs its argv
+tests/fixtures/         → text-only fixtures (ASCII PDF, CSV, HTML); DOCX built at test time with zipfile
+tests/e2e/              → host-only end-to-end script, run by `make e2e`
+pyproject.toml, uv.lock → dev tools and their settings (ruff limits mirror CONSTRAINTS.md)
+```
+
+## Code Style
+
+ruff (lint and format) and pyright strict; the complexity limits in `CONSTRAINTS.md` set in `pyproject.toml`. Small pure functions where the logic is, subprocess calls kept in `docker.py`, errors as exceptions mapped to exit codes in one place:
+
+```python
+class ExitCode(IntEnum):
+    """The exit codes callers rely on; --help prints this table."""
+
+    OK = 0
+    CONVERSION_FAILED = 1
+    USAGE = 2
+    OUTPUT_EXISTS = 3
+    DOCKER_UNAVAILABLE = 4
+    IMAGE_FAILED = 5
+    INTERRUPTED = 130
+
+
+def default_output(source: Path) -> Path:
+    """`a.pdf` -> `a.md` beside it; a name with no suffix gains `.md`."""
+    return source.with_suffix(".md")
+```
+
+Messages start with `convert-to-markdown: error:`, name the path or value, and say what to do.
+
+## Testing Strategy
+
+- **Unit, `test_paths.py`:** every output path rule and its order, on `tmp_path`.
+- **CLI, `test_cli.py`:** `cli.main(argv)` in-process (so coverage counts), with `tests/fake_docker` first on `PATH`. Cases: image present or missing, build passes or fails, run writes Markdown, run prints a traceback to stderr and exits 1 (only the exception message is relayed), run prints an argument error to stdout and exits 1, Docker exit 125 / 126, `docker` missing; `--prepare` with the image present (no build) and missing (one build), `--prepare` with `INPUT` or `--rebuild` (exit 2); `--rebuild` alone and with `INPUT`. Image naming and removal: with no `INSTALLED` the argv holds `markitdown-converter-dev:0.1.10`, with one the plain name; `--rebuild` removes the old ID when it changed and has no tags left, keeps it when unchanged, runs no `rm` when another tag still holds it, and still exits 0 when Docker refuses the `rm`. In-process tests of `images.main()` and `remove_images()`. Asserts: the recorded `docker` argv (`--network none`, `--pull never`, `-x .pdf`, `--keep-data-uris` only when given, no `-t`), the exit code, stdout exactly the path (or the Markdown, or nothing), nothing on stdout on failure, no `.md` and no temp file left after a failure, an existing output untouched.
+- **Entry, `test_entry.py`:** `bin/convert-to-markdown` as a subprocess: through a symlink, and the message when no Python is found (from `lib/run-python`); `shellcheck` on it, `lib/run-python`, `install` and `uninstall`.
+- **Checks, `test_checks.py` (backlog B1):** in a temp git repo, `make binaries`, `make secrets`, `make release-check` and the pre-commit hook each block a deliberate violation, pass a clean control, and fail when their tool is missing (CONSTRAINTS.md, Proving each check works). `make release` against a local bare repo as `origin` and a fake `gh` on `PATH`: it refuses with `gh` missing or logged out, off `main`, or with a tag not at HEAD; it creates, pushes and publishes in that order; a re-run after a failing `gh` creates the Release exactly once; empty notes are refused. `make build` and `make rebuild` call the command with `--prepare` and `--rebuild` (fake `docker`).
+- **Archive, `test_archive.py`:** `git archive $(git write-tree)` holds exactly `bin/`, `lib/`, `install`, `uninstall`, `README.md`, `LICENSE`, `CHANGELOG.md` at its top level, and no `INSTALLED`; the repo root resolves to `markitdown-converter-dev` (no stray `INSTALLED`).
+- **Install, `test_install.py`:** everything with `HOME` set to `tmp_path`, so nothing is written outside it, and the stateful `fake_docker`.
+  - *Installer and uninstall, in-process* (`install.main([...])`, so coverage counts), with `DEST.new` unpacked from `git archive` of the index tree: a first install writes `INSTALLED`, builds `markitdown-converter:<v>` once (never `-dev`), swaps, links and prints the PATH line; each refusal leaves everything but `DEST.new` unchanged (`DEST.new` is removed for steps 3 and 4 and kept for 1 and 2) (bad tag, own root not `DEST.new`, a `.git` in it, a live foreign link, a file or folder at the link, a `DEST` without `INSTALLED`); a failed build removes `DEST.new` and keeps the old `DEST` and its image; a broken link with our target is replaced; the prune removes older regular tags and never a `-dev` or `other:1` image; an image in use is kept with exit 0 and a warning; Ctrl-C before the swap exits 130 with `DEST` intact; a `HOME` with a space works. Uninstall removes the link, `DEST` and every regular image, and keeps dev images; a foreign link is refused with nothing touched; no `docker` gives 0; a stopped daemon exits 1 with `DEST` kept, and a re-run finishes.
+  - *Makefile, as subprocesses*, against a temp repo with tags v0.1.0 and v0.2.0 carrying different `MARKITDOWN_VERSION`s and a local bare repo as `origin` (no network): `make install` installs the newest pushed tag; a tag not on `origin/main` is not installed; no pushed tag refuses; `make update` fetches and moves v0.1.0 → v0.2.0 with one build and the old image removed; v0.1.0 → v0.1.1 with the same version builds nothing and still prunes; no call holds `--pull` or `--no-cache`; a leftover `DEST.new` is refused with the `rm -r` hint; `make uninstall` with nothing installed exits 0; `make clean` removes only dev images; `make build` / `rebuild` keep only the current dev image.
+  - *The README one-liner*, extracted verbatim from README's fenced block and run with `sh -c`, `tests/fake_gh` first on `PATH` serving `git archive --prefix=markitdown-converter-v0.2.0/` of the tag: it installs; a second run with a newer tag updates (one build, the old image pruned); a failing `gh` leaves only an empty `DEST.new` and never runs `install`, and the next run refuses at `mkdir` printing the `rm -r` hint; no token-like value appears in `fake_gh`'s logged argv.
+- **End to end, `make e2e`, macOS host only, at SHIP:** remove every dev image (recording the regular images' IDs); the first run prints the build notice and converts the ASCII PDF; the second run prints no notice; `-o -` equals the file output; every fixture converts with the sandbox flags on (PDF, DOCX, XLSX, CSV, HTML, JSON, XML, ZIP, PNG, the generated ones as in `tmp/prove-docker.sh`); a random `.bin` and a `.wav` give exit 1, one error line on stderr and no `.md`; the regular images' IDs are unchanged at the end. Exit 4 with Docker stopped is checked by hand. After the v0.1.0 release, the owner runs the real one-liner, then `convert-to-markdown fixture.pdf` from another folder.
+- **Isolation, in a shared fixture for every test that runs git, the Makefile, the installer or the fakes:** `HOME` and `GH_CONFIG_DIR` set to `tmp_path`; `GH_TOKEN` and `GITHUB_TOKEN` unset; `DOCKER_HOST=unix:///nonexistent`; `shutil.which("docker")` and `which("gh")` asserted to be the fakes before any call; and every subprocess in a temp repo run without `GIT_INDEX_FILE`, `GIT_DIR`, `GIT_WORK_TREE`, `GIT_OBJECT_DIRECTORY` and `GIT_COMMON_DIR`, with `GIT_CONFIG_NOSYSTEM=1` and `GIT_CONFIG_GLOBAL` pointing at an empty file. The hook keeps `GIT_INDEX_FILE` for `make check`, so without this a test's git calls would read and write the real commit's index (a commit from a linked worktree has an absolute one). Only `test_archive.py`'s own `git write-tree` on the project keeps it. A test sets an absolute `GIT_INDEX_FILE` and asserts the temp-repo helper ignores it. This keeps host runs at SHIP off the owner's real Docker images and `gh` login.
+- **Coverage:** ≥ 90% of changed lines in `lib/` (CONSTRAINTS.md). The hook runs the suite in the VM, where no Docker daemon is needed.
+- **Fixtures stay text:** an ASCII PDF has no NUL bytes, so git treats it as text and `make binaries` passes; the DOCX is generated at test time. Backlog B2 stays deferred.
+
+## Boundaries
+
+- **Always:** write a failing test first; keep every output rule, exit code and stream promise in this spec and `--help` in step; check paths before calling Docker; leave no partial output; pass every path to a subprocess as an argument list, never through a shell.
+- **Ask first:** a new runtime dependency (the tool stays standard library only); changing an exit code, the stdout contract or a path rule (callers rely on them); exposing another markitdown option (Decision 7); dropping a sandbox flag; changing `MARKITDOWN_VERSION` or the build source (and re-reading `FORMATS` from the new image when it changes); anything in `pyproject.toml`'s tool settings, `uv.lock`, the `Makefile`, the hook or `.gitattributes` (owner commits); moving or renaming `bin/convert-to-markdown` (installed links point at it).
+- **Never:** mount host folders into the container; give the container network; pass arbitrary arguments through to markitdown; overwrite an existing output without `-f`; create directories for `-o`; prompt for input; print anything but the result on stdout; let the installer, `uninstall` or a Makefile target write any path outside the project but `~/.local/bin/convert-to-markdown`, `~/.local/share/convert-to-markdown{,.new,.old}` and the parent folders `mkdir -p` creates for them (`~/.local`, `~/.local/bin`, `~/.local/share`); remove an image outside the caller's own context's repository (only `remove_images` on `repository(root)` or `REPOSITORY` from an installation), or any image by ID that still has a tag; use `docker image rm -f`, `image prune`, `system prune` or `builder prune`; remove an image from a conversion, `--prepare` or the automatic build; rename `install`, `uninstall`, `INSTALLED` or the install paths (older releases and the README line run them); track `INSTALLED`; put a token on a command line; edit shell startup files; run `make install`, `make update`, `make uninstall` or `make release` as an agent.
+
+## Success Criteria
+
+1. On a host with no image, `bin/convert-to-markdown fixture.pdf` in a clone builds `markitdown-converter-dev:0.1.10` once (one notice line on stderr), writes `fixture.md` beside it, prints its absolute path, exits 0; a second run builds nothing.
+2. Each output path rule 1–9 has a test, and the tests pass.
+3. Every exit code in the table is produced by its documented cause in `test_cli.py`.
+4. After a failed, refused or interrupted run, no `.md` and no temp file exist that didn't before, and an existing output is byte-for-byte unchanged.
+5. A failed conversion puts one `convert-to-markdown: error: conversion failed: ...` message on stderr holding markitdown's exception message, never the whole traceback.
+6. stdout holds exactly one line on a successful conversion (exactly the Markdown with `-o -`, nothing for `--prepare` and `--rebuild` alone) and is empty on failure.
+7. The `docker run` argv holds `--rm -i --pull never --network none --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp` (less any flag the host proof drops), `--keep-data-uris` only when given, never `-t` and never `-v`.
+8. `--prepare` builds only when the image is missing and exits 0 when it is ready; with `INPUT` or `--rebuild` it exits 2.
+9. `--help` contains every section listed under Help, its exit-code table matches `ExitCode`, and its Formats section matches `FORMATS`.
+10. `bin/convert-to-markdown` works when called through a symlink, and exits 2 with a clear message when neither Python 3.11+ nor uv is found.
+11. `make check` passes in the VM in ≤ 30 s; `make e2e` passes on the macOS host for every fixture.
+12. B1 is done: `test_checks.py` proves `binaries`, `secrets`, `release-check` and the hook; B1 leaves the backlog in that commit.
+13. `make release` passes its tests in Testing Strategy, and the owner's first real release (v0.1.0) goes out with it on the host.
+14. `make help`'s first line names `bin/convert-to-markdown`; `make build` and `make rebuild` exit with the command's codes for `--prepare` and `--rebuild` (make reports any failure as 2).
+15. The installer and `uninstall` refuse every case listed in Install, update, uninstall with nothing changed, never touch a path outside `~/.local/bin/convert-to-markdown` and `~/.local/share/convert-to-markdown{,.new,.old}` (beyond creating their parent folders), and a failed build leaves the old installation working; all as tested in `test_install.py`.
+16. No garbage: after an install or update, `docker image ls markitdown-converter` shows only the installed release's image; after `make uninstall`, none, with dev images untouched; after `make build`, `make rebuild` or `make e2e`, `docker image ls markitdown-converter-dev` shows only the current one, and after `make clean`, none, with regular images untouched (each unless an image was in use); after `--rebuild`, no untagged leftover of the replaced build.
+17. A release ships exactly `bin/`, `lib/`, `install`, `uninstall`, `README.md`, `LICENSE`, `CHANGELOG.md` (`test_archive.py`).
+18. Both install ways work on the host: the README one-liner (tested against `fake_gh` in the VM, run for real after v0.1.0) and `make install` from a clone; afterwards, with `~/.local/bin` on `PATH`, `convert-to-markdown report.pdf` works from any folder and uses `markitdown-converter:0.1.10`.
+
+## Out of Scope (Deferred)
+
+Each with the trigger that would bring it in.
+
+- Several inputs per call, stdin or URL input: one file covers the brief; a shell loop does the rest.
+- `-p` (markitdown's plugins, for RTF through the image's sample plugin; the host proof converted RTF with it): the first RTF file the owner needs.
+- Audio: needs a vendored Dockerfile that adds `flac` (and network, for transcription): the first audio file the owner needs.
+- `.xls`, `.ppt`, `.doc`, RSS/Atom: not shown to work in this image; listed once a conversion proves them.
+- `-c/--charset`: a legacy-encoded text or CSV file that comes out garbled.
+- `-x/--extension` override: a misnamed file that can't be renamed. `-m/--mime-type`: never, it duplicates `-x`.
+- A general passthrough of markitdown's options, or a `--list-formats` flag: rejected, not deferred (Decision 7; Formats).
+- Azure Document Intelligence / Content Understanding: needs network and credentials.
+- `--version`: no need now, and it needs a version source kept in step with the tags.
+- Dry-run, JSON output, timeouts, quiet/verbose modes, creating missing directories.
+- `docker builder prune` (the build cache is shared by every project; README names it), base-image layers `--pull` leaves behind, and the untagged image two simultaneous first builds can leave: not this tool's to remove.
+- Rebuilding on every update: rejected (the owner: build only when the pinned version changed).
+- A shipped `update` script: re-running the one-liner or `make update` is the update; brought in if that proves awkward.
+- An uploaded release asset or checksums: GitHub's source tarball is expected to honour `.gitattributes` (host-checked before v0.1.0); brought in if it doesn't, or stops.
+- A `curl` install line: needs a public repo; brought in when the repo is public and a machine lacks `gh`.
+- `make install V=` to install an older release (rollback): the first bad release.
+- Installing an unreleased HEAD: development runs `bin/convert-to-markdown` in the clone instead.
+- Per-clone dev image names, a marker file written by `make install` into a clone, detecting the context from a release tag or an environment variable: rejected, not deferred (garbage when a worktree is deleted; a second copy of "installed" that drifts; git at runtime; a setting agents could flip).
+- A vendored Dockerfile pinning `markitdown[all]==0.1.10` from PyPI: the fallback if the git-URL build fails on Docker Desktop, or if exact dependency pins become necessary.
+- Binary fixtures (backlog B2): not needed while fixtures stay text.
+- `make convert` (a make wrapper around the command): rejected, not deferred (Decision 9).
+- A `BINDIR`/`PREFIX` override for the install paths: the first need for folders other than `~/.local/bin` and `~/.local/share` (tests isolate through `HOME`); renaming them needs an expand/contract step, since older releases use them.
+- System-wide installs, Windows, shell completion, a man page: no need.
+- Public flags for removing images (`--prune-images`, `--remove-images`): rejected; agents would get a way to delete a 1 GB image (Decision 12).
+
+## Open Questions
+
+None. The host proof (`tmp/prove-docker.sh`, run by the owner on 2026-12-12) answered the last one: the git-URL build works, every listed format converts with all sandbox flags, and Formats holds what the image actually converts.
