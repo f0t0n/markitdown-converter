@@ -1,0 +1,10 @@
+# Backlog
+
+Small known issues and leftovers not fixed yet. Each entry says where it is, the cheapest fix, and when to pick it up. A finding becomes an entry only when it has a realistic trigger and real harm: a secret leaked, data lost, the wrong thing written or deleted, or a crash on input the owner could plausibly produce. Anything less is noted in the review that found it and dropped. A release takes the entries it fixes into a small delta spec with its own plan and tasks, built like every other task: a failing test first, then `reviewer` and `auditor`. An entry stays here while its fix is planned and built, and leaves in the commit that fixes it.
+
+Bigger deferred ideas with a trigger live in `SPEC.md`, Out of Scope.
+
+## Open
+
+| # | Issue | Where | Cheapest fix | Pick up |
+|---|---|---|---|---|

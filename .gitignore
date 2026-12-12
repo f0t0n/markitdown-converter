@@ -1,0 +1,49 @@
+# Python, uv and dev tooling
+__pycache__/
+*.py[cod]
+.venv/
+.venv-*/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+*.egg-info/
+build/
+dist/
+
+# Temp files left by an interrupted atomic write
+*.tmp
+
+# Leftovers of an ai-library update that stopped partway (ai-library/ itself is committed)
+/ai-library.new/
+/ai-library.old/
+
+# Scripts the agent hands the owner to run on the host, their output (tmp/output.txt),
+# and scratch clones such as tmp/ai-library
+/tmp/
+
+# Personal agent settings, never shared
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Secrets
+.env
+.env.*
+.vault-token
+*.pem
+*.key
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+.obsidian/
+
+# routewise's miss log is committed (routewise expects it). Re-include it, because a global
+# gitignore (the sbx VM's ignores `logs`) would otherwise hide it on some machines.
+!logs/
+!logs/delegation-misses.jsonl

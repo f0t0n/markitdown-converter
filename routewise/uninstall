@@ -1,0 +1,9 @@
+#!/bin/sh
+# Remove what routewise/install generated; keeps routewise.toml and the miss log.
+# Run it from its place inside routewise/, with --help for details. lib/run.sh finds Python.
+run="$(dirname -- "$0")/lib/run.sh"
+if [ ! -f "$run" ]; then
+  echo "routewise: $run is missing; run this from inside the routewise folder" >&2
+  exit 2
+fi
+exec "$run" uninstall "$@"

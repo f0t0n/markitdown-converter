@@ -1,0 +1,60 @@
+# routewise settings for this project, and its approvals in [binding] (spec section 9).
+# Edit, then re-run `{{install}}`. ROUTING-BINDING.md is rendered from this file
+# and the shipped roles on every run; do not edit it.
+
+# Harnesses to render agents for: "cc" (Claude Code, .claude/agents/) and "agy"
+# (Antigravity CLI, .agents/agents/).
+harnesses = {{harnesses}}
+
+# Instruction files that get the delegation block. AGENTS.md is read by Claude Code
+# (v2.1.277 or newer), Antigravity CLI and most other agent tools.
+instructions = ["AGENTS.md"]
+
+# How Claude Code finds AGENTS.md. It reads AGENTS.md only when there is no CLAUDE.md,
+# .claude/CLAUDE.md or CLAUDE.local.md in the project or above it; a CLAUDE.md holding
+# an `@AGENTS.md` import line fixes that.
+#   "auto":   add a routewise block with the import to CLAUDE.md or .claude/CLAUDE.md
+#             when one exists (never creates it; leaves CLAUDE.local.md alone).
+#   "import": always keep that block, creating CLAUDE.md if needed (for Claude Code
+#             before v2.1.277, or sessions that read CLAUDE.md only).
+#   "none":   never touch CLAUDE.md.
+claude_md = "auto"
+
+# "dev" for an agent that builds the project; "assistant" for a user-facing assistant
+# (it may delegate only web-page reading, and a judge when the person asks).
+fragment = "dev"
+
+# Parallel cap (PA1): read-only subagents started together. Raising it needs approval.
+cap = 5
+
+# Miss log (M1), relative to the project root.
+miss_log = "logs/delegation-misses.jsonl"
+
+# Optional: override a tier's model for Claude Code, e.g. to pin a version.
+[tiers]
+# fast = "claude-haiku-5-5"
+
+# Optional: the skills a role loads for what to check (Claude Code; spec R8). reviewer and
+# auditor load agent-skills' checklists by default; a missing skill is skipped and the role
+# reports it as `missing`. A list here replaces the role's own; [] means the role's own method.
+[skills]
+# reviewer = ["agent-skills:code-review-and-quality"]
+# auditor = ["agent-skills:security-and-hardening"]
+
+# Optional: also render a role under another agent's name (spec R9), so a plugin command
+# that starts that agent gets routewise's read-only role instead; for example agent-skills'
+# /ship starts code-reviewer and security-auditor. Off by default.
+[stand_ins]
+# reviewer = ["code-reviewer"]
+# auditor = ["security-auditor"]
+
+# The approvals that ROUTING-BINDING.md shows (spec R14). routewise never writes this
+# table after the first run, so only you (or your agent, on your word) can approve.
+# Until approved_rules_version is set to the shipped rules spec's version, the binding
+# says "approval not recorded" or "approval pending".
+[binding]
+approved_by = ""          # who approved the routing, e.g. "Ann (maintainer)"
+approved_on = ""          # when, as "YYYY-MM-DD"
+# approved_rules_version = N   # only a version the person approved (see the rules spec's first line)
+assistant_pins = ""       # assistant model and effort pins (A3), or "not an assistant project"
+review_from = ""          # first miss-log review, as "YYYY-MM-DD"; then monthly

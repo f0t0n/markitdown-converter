@@ -1,0 +1,31 @@
+# Everything the installer knows about Claude Code, the one harness (SPEC "Harness rendering"). A
+# neutral agent's `tools:` lists categories; [cc.tools] maps a category to Claude Code's tool names,
+# [cc.tiers] a tier to its model, and [cc.efforts] a neutral effort level to Claude Code's (one to
+# one today; SPEC-v0.9.0.md D1). The names, tiers and levels come from routewise's verified
+# harness.toml. Two categories may share a tool. The file holds the [cc] table alone (the installer
+# checks).
+
+# Claude Code: a missing `tools:` line means every tool, so the installer always writes one.
+[cc]
+skills_dir = ".claude/skills"
+agents_dir = ".claude/agents"
+
+[cc.tools]
+read = ["Read"]
+search = ["Glob", "Grep"]
+shell = ["Bash"]
+web = ["WebSearch", "WebFetch"]
+edit = ["Edit", "Write"]
+
+[cc.tiers]
+fast = "haiku"
+balanced = "sonnet"
+deep = "opus"
+frontier = "fable"
+
+[cc.efforts]
+low = "low"
+medium = "medium"
+high = "high"
+xhigh = "xhigh"
+max = "max"

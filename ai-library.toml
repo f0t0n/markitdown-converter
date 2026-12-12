@@ -1,0 +1,13 @@
+# ai-library.toml: skills this project adds to ai-library's agents.
+# Add a skill to an agent's list: `name` for a skill in .claude/skills/, or
+# `plugin:name` for an installed plugin's skill (not checked: the agent names a
+# missing one in its report). Then run ai-library/install again.
+
+[agents.claims-checker]
+skills = []
+
+[agents.software-architect]
+skills = []
+
+[agents.software-engineer]
+skills = []

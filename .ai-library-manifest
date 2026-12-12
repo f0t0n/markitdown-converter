@@ -1,0 +1,14 @@
+.claude/agents/claims-checker.md
+.claude/agents/software-architect.md
+.claude/agents/software-engineer.md
+.claude/skills/design-principles/SKILL.md
+.claude/skills/design-principles/references/BoringTechnology.md
+.claude/skills/design-principles/references/Contracts.md
+.claude/skills/design-principles/references/Coupling.md
+.claude/skills/design-principles/references/DRY.md
+.claude/skills/design-principles/references/InformationHiding.md
+.claude/skills/design-principles/references/KISS.md
+.claude/skills/design-principles/references/LoB.md
+.claude/skills/design-principles/references/Reversibility.md
+.claude/skills/design-principles/references/YAGNI.md
+.claude/skills/team-working-agreement/SKILL.md

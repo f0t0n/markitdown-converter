@@ -1,0 +1,53 @@
+# Constraints
+
+Last reviewed: 2026-12-12. Adapted from the generic rules of ai-library's `CONSTRAINTS.md`. The language, tools and the exact commands for each check are not chosen yet: the first spec picks them and fills in the "Checked by" column. Until then the rules below still bind every change, checked by review.
+
+This file is the quality bar for every change. Read it before writing code. **Never weaken it to make a change pass.** Raising a bar is a normal change. Lowering one is its own commit, approved by the owner, with the reason in the commit message.
+
+## Floor (always enforced)
+
+- **Suppressions only for one line, with a reason.** A new lint, type-checker, shell-checker or secrets-scanner suppression must name the rule and give a reason on the same line (e.g. `# noqa: PLR0913 - argparse handler mirrors the CLI flags`). Never use bare forms (a rule-less `# noqa`, `# type: ignore`), file-wide forms, coverage exclusions (`# pragma: no cover`), or `gitleaks:allow`.
+- **No unfinished work:** no `NotImplementedError`-style stubs, no empty `except`/`catch` bodies, no catch-all exception handlers that swallow errors, and no `TODO` where the implementation should be.
+- **No easier tests:** no skipped or expected-to-fail tests, no deleted test files, and no assertions removed from tests that remain. The only exception is a skip for a tool missing on the machine, with a reason.
+- **No secrets** in source, fixtures or commit messages.
+- **Review before commit:** the `reviewer` and `auditor` subagents review the task's diff. Their Critical and Required findings are fixed, or the owner explicitly waives them, before `git commit`.
+- **Loosening is approved by the owner, and only by the owner:** when a check blocks a change the owner has agreed to (a reworded or loosened rule, a hook, Makefile or CI edit), the owner makes that commit themselves, as its own commit, never together with the change that failed the check. Agents never pass `--no-verify`.
+- **The checks' own files are the owner's:** the pre-commit hook, the `Makefile` (or whatever runs the checks), the CI workflows and the tool configs decide what is checked. Any change to them is an owner commit.
+- **Dependencies are the owner's:** any change to the lock file (a package added, removed or re-pinned) is an owner commit. A new package can switch on test plugins or behaviour with no config line.
+- **This file and the configs it names** are never loosened in the same commit as a change that failed them.
+
+## Enforced with numbers
+
+| Dimension | Rule | Checked by | Runs at |
+|---|---|---|---|
+| Secrets | 0 findings in the staged diff | gitleaks (command set in the first spec) | commit, CI |
+| Binary diffs | 0 staged (a secrets scanner reads only text) | set in the first spec | commit |
+| Lint | 0 errors | set in the first spec | edit, commit, CI |
+| Format | no diff | set in the first spec | edit, commit, CI |
+| Complexity | per function: cyclomatic ≤ 8, branches ≤ 8, statements ≤ 30, args ≤ 5, returns ≤ 4 | set in the first spec | edit, commit, CI |
+| Types | 0 errors, strict | set in the first spec | edit, commit, CI |
+| Tests | 0 failures | set in the first spec | commit, CI |
+| Coverage | ≥ 90% of changed lines | set in the first spec (e.g. diff-cover) | commit, `/agent-skills:test`, CI |
+| Hook duration | ≤ 30 s for the full pre-commit run where agents commit (the sbx Linux VM) | `time git commit` at each checkpoint | checkpoint |
+
+**Why these numbers:**
+- **Complexity limits:** a function past these can't be understood in one read. Readability wins over brevity.
+- **90% of changed lines:** every line is written test-first, so anything less means a branch was skipped. Counting only changed lines keeps the number within the agent's control on each change.
+- **30 s:** the hook runs once per task, at commit. Slower than that, and people start bypassing it. If it's exceeded, move slow tests to `/agent-skills:test` and `/agent-skills:ship`; never drop a check.
+
+**Proving each check works:** once wired, each row must fail on a deliberate violation, fail when its tool errors or is missing, and pass on a clean control.
+
+## Where each check runs
+
+| Phase | Command | What runs | Budget |
+|---|---|---|---|
+| BUILD | `/agent-skills:build` (after each edit) | lint and types on the changed files | a few seconds |
+| VERIFY | `/agent-skills:test` | the full test suite plus coverage on changed lines | ≤ 90 s where agents commit |
+| REVIEW | before each task commit | `reviewer` + `auditor` on the diff, then the full pre-commit hook | hook ≤ 30 s where agents commit |
+| SHIP | `/agent-skills:ship` | everything, plus the tests on the macOS host | no limit |
+
+## Exceptions
+
+| ID | Rule | Path | Reason | Owner | Expires |
+|---|---|---|---|---|---|
+| E1 | all lint, type and floor checks | `routewise/**`, `ai-library/**`, the copies they install in `.claude/` | Vendored tools, replaced whole on update, never edited here | f0t0n | when the tool is removed |
