@@ -77,7 +77,7 @@ Details, acceptance criteria and verification per task: `tasks/todo.md`.
 
 ### Phase 1: Foundation
 - [ ] Task 1: Dev toolchain and the code checks in `make check` (owner commit)
-- [ ] Task 2: Test isolation fixture and the Makefile/hook check tests (B1)
+- [x] Task 2: Test isolation fixture and the Makefile/hook check tests (B1)
 
 ### Checkpoint A: Foundation
 - [ ] `make check` passes and fails on a deliberate lint, format, type, test and coverage violation; hook ≤ 30 s

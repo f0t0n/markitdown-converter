@@ -30,12 +30,12 @@ One task per `/agent-skills:build`: a failing test first, then the code, then `r
 **Description:** `tests/conftest.py` with the spec's Isolation fixture (`HOME`, `GH_CONFIG_DIR`, tokens unset, `DOCKER_HOST` dead, `GIT_*` scrubbed with an empty global config, fakes asserted first on `PATH`) and a temp-repo helper. `tests/test_checks.py`: `make binaries`, `make secrets`, `make release-check` and the pre-commit hook each block a deliberate violation, pass a clean control, and fail when their tool is missing. B1 leaves `tasks/backlog.md` in this commit.
 
 **Acceptance criteria:**
-- [ ] A test sets an absolute `GIT_INDEX_FILE` and proves the temp-repo helper ignores it
-- [ ] Each of `binaries`, `secrets`, `release-check`, the hook: violation blocked, clean control passes, missing tool fails (Success Criterion 12)
-- [ ] Mutating `binaries` or `check` (reviewer's mutations) makes a test fail
+- [x] A test sets an absolute `GIT_INDEX_FILE` and proves the temp-repo helper ignores it
+- [x] Each of `binaries`, `secrets`, `release-check`, the hook: violation blocked, clean control passes, missing tool fails (Success Criterion 12)
+- [x] Mutating `binaries` or `check` (reviewer's mutations) makes a test fail
 
 **Verification:**
-- [ ] `make test`; `make check`; hook ≤ 30 s
+- [x] `make test`; `make check`; hook ≤ 30 s
 
 **Dependencies:** 1
 
