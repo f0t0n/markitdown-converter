@@ -1,0 +1,117 @@
+#!/bin/sh
+# Pre-commit hook: runs `make check`, every check CONSTRAINTS.md runs at commit.
+# Turn it on once per clone with: git config core.hooksPath .githooks
+# Editing this file is an owner commit (CONSTRAINTS.md, Floor).
+#
+# It stops the cheap roads to green, not a determined evasion: a tool replaced on PATH runs as
+# you. Those are covered by the owner's review (CONSTRAINTS.md, Floor).
+set -eu
+# Say so whenever the hook stops early, including when a git call fails under `set -e`.
+on_exit() {
+  status=$?
+  [ "$status" -eq 0 ] || echo "pre-commit: commit blocked (exit $status)" >&2
+}
+trap on_exit EXIT
+
+tab=$(printf '\t')
+
+if ! command -v make >/dev/null 2>&1; then
+  echo "pre-commit: make not found: install it (macOS: xcode-select --install; Linux: your package manager's make)" >&2
+  exit 1
+fi
+
+# The checks read files on disk, but the commit takes the index: the two must be the same.
+# One git call per assignment, so `set -e` stops the hook if git fails.
+
+# 1. Nothing on disk that the commit leaves out. Names are matched exactly (ignorecase off): on
+# macOS a file renamed only in case still opens under its old name, but the commit keeps that.
+untracked=$(git -c core.ignorecase=false ls-files --others --exclude-standard)
+if [ -n "$untracked" ]; then
+  printf '%s\n' "$untracked" >&2
+  echo "pre-commit: untracked files: the checks would read them but the commit leaves them out; stage or remove them" >&2
+  exit 1
+fi
+
+# 2. Every file in the index holds the same bytes on disk. The hook hashes the raw bytes
+# (`--no-filters`), never file stats (a same-size edit can keep its old mtime) and never through
+# git's clean filters (an `ident` or `filter` attribute can make two texts one blob). A deleted
+# file makes hash-object fail, which stops the hook. A tracked symlink or submodule always fails
+# here (hash-object reads the link's target, or can't read a folder): none is tracked today.
+# quotePath off: git would quote a non-ASCII path, which hash-object then can't open.
+index=$(git -c core.quotePath=false ls-files --stage)
+staged_ids=
+paths=
+while IFS= read -r entry; do
+  [ -n "$entry" ] || continue
+  meta=${entry%%"$tab"*}
+  oid=${meta#* }
+  staged_ids="$staged_ids${oid%% *}
+"
+  paths="$paths${entry#*"$tab"}
+"
+done <<EOF
+$index
+EOF
+disk_ids=$(printf '%s' "$paths" | git hash-object --no-filters --stdin-paths)
+if [ "$disk_ids" != "$(printf '%s' "$staged_ids")" ]; then
+  while IFS= read -r entry; do
+    [ -n "$entry" ] || continue
+    meta=${entry%%"$tab"*}
+    oid=${meta#* }
+    path=${entry#*"$tab"}
+    [ "$(git hash-object --no-filters -- "$path")" = "${oid%% *}" ] || printf '%s\n' "$path" >&2
+  done <<EOF
+$index
+EOF
+  echo "pre-commit: these files differ on disk from what is staged: the checks would not see what you commit; stage, stash or restore them" >&2
+  exit 1
+fi
+
+# 3. No entry added with `git add -N`: the commit leaves it out, even when it is empty (then its
+# bytes match the empty blob in the index).
+intent_to_add=$(git diff --name-only --diff-filter=A)
+if [ -n "$intent_to_add" ]; then
+  printf '%s\n' "$intent_to_add" >&2
+  echo "pre-commit: files added with git add -N are left out of the commit: stage them with git add, or remove them" >&2
+  exit 1
+fi
+
+# 4. No index entry told to ignore the disk: `git ls-files -v` tags assume-unchanged entries
+# with a lower-case letter (h s m r c k u), skip-worktree ones with S.
+entries=$(git ls-files -v)
+hidden=
+while IFS= read -r entry; do
+  case $entry in
+    [hsmrcku]\ * | S\ *) hidden="$hidden$entry
+" ;;
+  esac
+done <<EOF
+$entries
+EOF
+if [ -n "$hidden" ]; then
+  printf '%s' "$hidden" >&2
+  echo "pre-commit: index entries marked assume-unchanged or skip-worktree hide their edits: clear them with git update-index --no-assume-unchanged --no-skip-worktree <file>" >&2
+  exit 1
+fi
+
+# Run only the Makefile git has: make would read GNUmakefile or makefile before it. The glob
+# lists real names, so this works on case-insensitive file systems too. (`-f Makefile` below
+# says the same again, in case this loop is ever edited.)
+for name in *; do
+  case $name in
+    GNUmakefile | makefile)
+      echo "pre-commit: $name would replace the Makefile's checks: remove it" >&2
+      exit 1
+      ;;
+  esac
+done
+if ! git ls-files --error-unmatch Makefile >/dev/null 2>&1; then
+  echo "pre-commit: the Makefile is not in git's index" >&2
+  exit 1
+fi
+
+# No variable may steer the checks (MAKEFLAGS=n would only print the commands;
+# GITLEAKS_CONFIG... would change a tool), so make starts with only PATH, HOME
+# and the index git is committing from (`commit -a` and `commit <path>` use a temporary one).
+exec env -i PATH="$PATH" HOME="$HOME" ${GIT_INDEX_FILE:+"GIT_INDEX_FILE=$GIT_INDEX_FILE"} \
+  make -f Makefile --no-print-directory check

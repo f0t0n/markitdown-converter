@@ -2,10 +2,13 @@
 
 Read `SPEC.md` (once it exists) and `CONSTRAINTS.md` before writing code. Do not weaken `CONSTRAINTS.md` to make a change pass.
 
+A standalone application: people clone it and run it on its own. It is never installed into another project, so a release is a semver tag on `main` with a GitHub Release, not a package or an archive for other repos.
+
 ## Layout
 
-- `SPEC.md`: the decisions, the behaviour and the success criteria. `CONSTRAINTS.md`: the quality bar.
-- `tasks/plan.md`, `tasks/todo.md`: the plan and tasks of the active spec only (their `Source spec:` line names it). `tasks/done/<spec>/`: the plan and todo of each shipped spec. `tasks/backlog.md`: small known issues not fixed yet, each with a fix and a trigger, and each worth fixing (see Workflow); a planned one stays until the commit that fixes it. `tasks/releases/vX.Y.Z.md`: each release's changelog, also its GitHub Release notes.
+- `SPEC.md`: the decisions, the behaviour and the success criteria. `CONSTRAINTS.md`: the quality bar. `CHANGELOG.md`: every release's changes ([Keep a Changelog](https://keepachangelog.com/en/1.1.0/)).
+- `Makefile`: every check and release step (`make` lists them). `.githooks/pre-commit`: runs `make check`; turn it on once per clone with `git config core.hooksPath .githooks`.
+- `tasks/plan.md`, `tasks/todo.md`: the plan and tasks of the active spec only (their `Source spec:` line names it). `tasks/done/<spec>/`: the plan and todo of every finished spec, named like the spec without `SPEC-` (`v0.1.0` for `SPEC-v0.1.0.md`); nothing there is edited. `tasks/backlog.md`: small known issues not fixed yet, each with a fix and a trigger, and each worth fixing (see Workflow); a planned one stays until the commit that fixes it.
 - `routewise/`, `routewise.toml`, `ROUTING-BINDING.md`, `logs/`: routewise delegation routing. Vendored; never edit by hand.
 - `ai-library/`, `ai-library.toml`, `.ai-library-manifest`: the ai-library release and its config. Vendored; never edit by hand (`ai-library.toml` is ours to edit, then re-run `ai-library/install`).
 - `.claude/agents/`, `.claude/skills/`: copies installed by routewise and ai-library. Never edit by hand.
@@ -26,13 +29,16 @@ Development follows the [addyosmani agent-skills](https://github.com/addyosmani/
 
 `/agent-skills:spec` → (`/agent-skills:constraints`) → `/agent-skills:plan` → `/agent-skills:build` → `/agent-skills:test` → `/agent-skills:review` → `/agent-skills:ship`. Always use the full names: a bare `/build` can resolve to another plugin's command.
 
-- A change to a shipped spec gets a delta spec in the repo root, `SPEC-<change>.md` (`SPEC-vX.Y.Z.md` for a release). When it ships, fold it into `SPEC.md` and set its `Status:` to `implemented`. Its `tasks/plan.md` and `tasks/todo.md` stay in `tasks/` until its last checkpoint is approved: the commit that records that approval `git mv`s them into `tasks/done/<spec>/`, so nothing there is edited afterwards, and the next spec starts fresh ones. Task numbers and checkpoint letters run on across specs; never restart them.
-- Every release gets a changelog, `tasks/releases/vX.Y.Z.md`, committed before the tag and written from its spec and the commits since the previous tag: a first line `Released YYYY-MM-DD. Spec: `SPEC….md`.`, then `## Added`, `## Changed`, `## Fixed` and `## Upgrade notes`, each with at least a line (`None.`).
+- A change to a shipped spec gets a delta spec in the repo root, `SPEC-vX.Y.Z.md` for a release (`SPEC-<change>.md` for a change to how this repo is developed that ships no release). When it ships, fold it into `SPEC.md` and set its `Status:` to `implemented`.
+- **Done plans and todos move to `tasks/done/`.** `tasks/plan.md` and `tasks/todo.md` stay in `tasks/` until the spec's last checkpoint is approved. The commit that records that approval `git mv`s both into `tasks/done/<spec>/` (`tasks/done/v0.2.0/plan.md`, `tasks/done/v0.2.0/todo.md`), so `tasks/` never holds a finished plan or todo, and the next spec starts fresh ones. Task numbers and checkpoint letters run on across specs; never restart them.
+- **Versions follow [semver](https://semver.org/spec/v2.0.0.html)**, tagged `vX.Y.Z` on `main`: MAJOR for a change that breaks how people run it or the formats it reads and writes, MINOR for a new feature, PATCH for a fix. Before 1.0.0, a breaking change bumps MINOR.
+- **Every change a user would notice gets a line in `CHANGELOG.md` under `## [Unreleased]`**, in the same commit as the change, under `### Added`, `### Changed`, `### Deprecated`, `### Removed`, `### Fixed` or `### Security`. To release, rename `[Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD`, add a fresh empty `## [Unreleased]` above it, and commit that with the spec's fold.
+- **Ship:** `make release-check V=X.Y.Z` (semver, on `main`, clean tree, new tag, a dated non-empty changelog section), then `make tag V=X.Y.Z`, which tags locally and prints the owner's two host commands: `git push --atomic origin main vX.Y.Z` (main and the tag together, or neither), and `make -s release-notes V=X.Y.Z | gh release create vX.Y.Z --verify-tag --title vX.Y.Z --notes-file -`.
 - `/agent-skills:build` does one task from `tasks/todo.md`: a failing test first, then the code, then one commit for the task (plus any separate owner commits).
 - Before each commit, the `reviewer` and `auditor` subagents review the task's diff. Fix their Critical and Required findings, or get the owner's explicit waiver, before `git commit`.
 - Only findings that matter become work. A finding outside the task, or an Optional one, becomes a `tasks/backlog.md` row only when it has a realistic trigger and real harm: a secret leaked, data lost, the wrong thing written or deleted, or a crash on input the owner could plausibly produce. Anything less is noted in the review summary and dropped. Brief `reviewer` and `auditor` with this bar, and give the owner the dropped ones in one line.
-- Once a pre-commit hook exists, never pass `--no-verify`. A change to the checks' own files (hook, Makefile, CI, tool configs, lock file) or a loosened rule is the owner's commit, only after the owner agreed to it, and as its own commit, never together with the change that failed the check.
-- The owner pushes, from the macOS host. Agents never push or fetch. After the owner pushes a release (`git push origin main vX.Y.Z`), hand them the command that publishes its GitHub Release: `gh release create vX.Y.Z --verify-tag --title vX.Y.Z --notes-file tasks/releases/vX.Y.Z.md`.
+- The pre-commit hook runs `make check`. Agents never pass `--no-verify`. A change a check blocks but the owner agreed to (a loosened rule, a change to the checks' own files: hook, Makefile, CI, tool configs, lock file; or binary files) is the owner's commit, made as CONSTRAINTS.md, Floor, says: its own commit, never together with the change that failed the check.
+- The owner pushes, from the macOS host. Agents never push or fetch, and never run `gh release create`: hand the owner the commands `make tag` prints.
 
 ## Library agents
 

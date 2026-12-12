@@ -8,3 +8,5 @@ Bigger deferred ideas with a trigger live in `SPEC.md`, Out of Scope.
 
 | # | Issue | Where | Cheapest fix | Pick up |
 |---|---|---|---|---|
+| B1 | No automated tests for the `Makefile` checks, release targets and `.githooks/pre-commit`: they were tested by hand in a throwaway repo (2026-12-12), so a later edit can make `binaries`, `secrets` or `release-check` pass silently (a mutation of `binaries` or `check` lets a staged binary through) | `Makefile`, `.githooks/pre-commit` | Tests that build a temp git repo and assert each target and the hook block a deliberate violation, pass a clean control, and fail when the tool is missing (CONSTRAINTS.md, Proving each check works) | The first spec, once it picks the test runner |
+| B2 | Binary test fixtures (PDF, DOCX, XLSX: likely for a converter) are blocked by `make binaries`, so each needs an owner `--no-verify` commit (CONSTRAINTS.md, Floor) | `Makefile` `binaries`, CONSTRAINTS.md | Decide in the first spec: keep owner-only commits, or let `binaries` accept a committed list of fixture paths (with gitleaks still scanning the rest) | The first spec that adds a binary fixture |
