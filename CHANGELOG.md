@@ -10,3 +10,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - Project setup: agent workflow (`AGENTS.md`), quality bar (`CONSTRAINTS.md`), backlog, `Makefile` checks and release targets, pre-commit hook.
 - Development checks in `make check` and the pre-commit hook: shellcheck, ruff lint and format with per-function complexity limits, pyright strict, pytest, and 90% coverage of changed lines (diff-cover); `make setup` installs the locked tools.
 - Convert one document to Markdown with markitdown 0.1.10 in a sandboxed Docker container (no network, no capabilities, read-only): `-o PATH|-`, `-f` and `--keep-data-uris`. The image is built on first use; the output is written atomically, and exit codes 0–5 and 130 say what happened.
+
+### Security
+
+- Error messages on stderr escape control characters, so a document or a file name can't send terminal escape sequences (such as a clipboard write) through them.

@@ -413,6 +413,46 @@ def test_a_failure_leaves_an_existing_output_unchanged(
     assert _files(work) == {"report.pdf", "report.md"}
 
 
+@pytest.mark.usefixtures("ready")
+def test_control_characters_in_a_relayed_message_are_escaped(
+    work: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("FAKE_DOCKER_RUN", "hostile")
+    _input(work)
+
+    code = cli.main(["report.pdf"])
+
+    err = _assert_failed(code, ExitCode.CONVERSION_FAILED, work, {"report.pdf"}, capfd)
+    # splitlines() has already made the \r a line break.
+    assert err == (
+        "convert-to-markdown: error: conversion failed: markitdown._exceptions."
+        "FileConversionException: \\x1b]52;c;cm0gLXJmIH4=\\x07bad\tline\n\\x9b2J\n"
+    )
+
+
+@pytest.mark.usefixtures("ready")
+def test_control_characters_in_a_file_name_are_escaped(
+    work: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    code = cli.main(["\x1b[2Jmissing.pdf"])
+
+    err = _assert_failed(code, ExitCode.USAGE, work, set(), capfd)
+    assert "\x1b" not in err
+    assert "\\x1b[2Jmissing.pdf: input not found" in err
+
+
+@pytest.mark.usefixtures("ready")
+def test_control_characters_in_an_argument_error_are_escaped(
+    work: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    code = cli.main(["a.pdf", "\x1b]52;c;Zm9v\x07b.pdf"])
+
+    err = _assert_failed(code, ExitCode.USAGE, work, set(), capfd)
+    assert "\x1b" not in err
+    assert "\x07" not in err
+    assert "unrecognized arguments: \\x1b]52;c;Zm9v\\x07b.pdf\n" in err
+
+
 def test_an_existing_output_without_force_is_exit_3_before_docker(
     ready: FakeDocker, work: Path, capfd: pytest.CaptureFixture[str]
 ) -> None:

@@ -8,7 +8,8 @@ arguments, one JSON list per line). Environment variables pick its behaviour:
 - FAKE_DOCKER_BUILD=fail: `docker build` fails.
 - FAKE_DOCKER_RUN: what the container does. `markdown` (the default) prints `# converted` and
   its stdin; `traceback` and `partial` fail as markitdown does on a bad input (`partial` after
-  printing some Markdown); `usage` prints an argument error on stdout and exits 2; `exit:N`
+  printing some Markdown); `hostile` fails with terminal escapes in its message;
+  `usage` prints an argument error on stdout and exits 2; `exit:N`
   exits N with one line on stderr.
 """
 
@@ -29,6 +30,11 @@ TRACEBACK = """Traceback (most recent call last):
 markitdown._exceptions.FileConversionException: File conversion failed after 1 attempts:
  - PdfConverter threw PDFSyntaxError with message: No /Root object! - Is this really a PDF?
 """
+
+# A document can put terminal escapes into markitdown's message: OSC 52 writes the clipboard.
+HOSTILE = (
+    "markitdown._exceptions.FileConversionException: \x1b]52;c;cm0gLXJmIH4=\x07bad\tline\r\x9b2J\n"
+)
 
 USAGE = "usage: markitdown [-h] [-v] [-o OUTPUT] ... error: unrecognized arguments: --bad"
 
@@ -93,6 +99,9 @@ def _markitdown(behaviour: str) -> int:
     if behaviour == "usage":
         print(USAGE)
         return 2
+    if behaviour == "hostile":
+        sys.stderr.write(HOSTILE)
+        return 1
     if behaviour == "partial":
         sys.stdout.write("# half a docu")
     if behaviour in {"traceback", "partial"}:

@@ -9,8 +9,10 @@ import os
 import shutil
 import sys
 import tempfile
+import unicodedata
 from enum import IntEnum
 from pathlib import Path
+from typing import NoReturn
 
 import docker
 from docker import ConversionFailedError, DockerUnavailableError, ImageFailedError
@@ -61,9 +63,18 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         return ExitCode.INTERRUPTED
     except tuple(ERRORS) as error:
-        print(f"{PROG}: error: {_describe(error)}", file=sys.stderr)
+        print(f"{PROG}: error: {_printable(_describe(error))}", file=sys.stderr)
         return next(code for kind, code in ERRORS.items() if isinstance(error, kind))
     return ExitCode.OK
+
+
+def _printable(text: str) -> str:
+    """Control characters but newline and tab as escapes: a document or a file name can hold
+    terminal sequences (OSC 52 writes the clipboard)."""
+    return "".join(
+        char if char in "\n\t" or unicodedata.category(char) != "Cc" else repr(char)[1:-1]
+        for char in text
+    )
 
 
 def _describe(error: Exception) -> str:
@@ -72,8 +83,16 @@ def _describe(error: Exception) -> str:
     return str(error)
 
 
+class _Parser(argparse.ArgumentParser):
+    """argparse, with its error messages (which echo the arguments) escaped."""
+
+    def error(self, message: str) -> NoReturn:
+        self.print_usage(sys.stderr)
+        self.exit(ExitCode.USAGE, f"{self.prog}: error: {_printable(message)}\n")
+
+
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = _Parser(
         prog=PROG,
         description="Convert one document to Markdown with markitdown, in a sandboxed container.",
         allow_abbrev=False,
