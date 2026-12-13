@@ -241,7 +241,7 @@ One task per `/agent-skills:build`: a failing test first, then the code, then `r
 **Acceptance criteria:**
 - [x] The one-liner installs; a second run with a newer tag updates (one build, old image pruned); a failing `gh` leaves an empty `DEST.new` and the next run prints the `rm -r` hint
 - [x] No token-like value in `fake_gh`'s argv log
-- [ ] README's text matches the Makefile and the scripts (`claims-checker` at Task 15)
+- [x] README's text matches the Makefile and the scripts (`claims-checker` run in Task 13: 30 claims, one wording fixed)
 
 **Verification:**
 - [x] `make test`; `make check`
@@ -276,7 +276,7 @@ One task per `/agent-skills:build`: a failing test first, then the code, then `r
 
 ### Task 15: Docs sweep and claims check
 
-**Description:** AGENTS.md line 5 (a release is a tag whose export is the installation; `install`/`update`/`uninstall`/`release` are the owner's host commands), README status ("not built yet" removed), CHANGELOG `[Unreleased]` complete. `claims-checker` on README, SPEC and CHANGELOG; fix what it finds.
+**Description:** AGENTS.md line 5 (a release is a tag whose export is the installation; `install`/`update`/`uninstall`/`release` are the owner's host commands), README status ("not built yet" removed), CHANGELOG `[Unreleased]` complete. `claims-checker` on SPEC, CHANGELOG and what changed in README since Task 13 (which checked the rest); fix what it finds.
 
 **Acceptance criteria:**
 - [ ] `claims-checker` reports no false claim

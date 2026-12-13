@@ -27,7 +27,7 @@ r=f0t0n/markitdown-converter; t=$(gh release view -R "$r" --json tagName -q .tag
 
 From a clone, run `make install`: it installs the newest release tag pushed to `origin/main`.
 
-Either way, the release goes into `~/.local/share/convert-to-markdown`, linked from `~/.local/bin/convert-to-markdown`, and its image `markitdown-converter:0.1.10` is built. If `~/.local/bin` isn't on your `PATH`, the installer prints the line to add to your shell's startup file; it never edits that file itself. If a run stops partway, the next one names a leftover `~/.local/share/convert-to-markdown.new` and the `rm -r` command that clears it.
+Either way, the release goes into `~/.local/share/convert-to-markdown`, linked from `~/.local/bin/convert-to-markdown`, and its image `markitdown-converter:0.1.10` is built. If `~/.local/bin` isn't on your `PATH`, the installer prints the line to add to your shell's startup file; it never edits that file itself. A run that stops before the install finishes (a failed download, no Python 3.11, a closed terminal) can leave the staging folder `~/.local/share/convert-to-markdown.new` behind; the next run names it with the `rm -r` command that clears it.
 
 ## Update
 
