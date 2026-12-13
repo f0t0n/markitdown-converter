@@ -6,6 +6,7 @@ copy of the project's Makefile (and hook), never in the project itself.
 """
 
 import os
+import random
 import shutil
 import subprocess
 import sys
@@ -34,8 +35,10 @@ TOOLS = (
     "shellcheck",
     "sort",
     "tail",
+    "tr",
     "uname",
     "uv",
+    "wc",
     "xargs",
 )
 
@@ -121,6 +124,204 @@ def test_binaries_fails_without_git(temp_repo: TempRepo, tmp_path: Path) -> None
     result = make(temp_repo, "binaries", path=tools_path(tmp_path, without="git"))
 
     assert result.returncode != 0
+
+
+# The NUL half reads each staged blob by object id, so no .gitattributes line changes its answer.
+NUL_MESSAGE = (
+    "binaries: these hold NUL bytes, so they are binary whatever .gitattributes says, and"
+    " gitleaks can't read them: remove them, or the owner commits them alone (CONSTRAINTS.md,"
+    " Floor)"
+)
+BINARY = b"%PDF-1.4\n\x00\x01\x02\xff stream\n"
+
+
+def stage(repo: TempRepo, name: str, content: bytes) -> None:
+    (repo.path / name).write_bytes(content)
+    repo.git("add", "--", name)
+
+
+def assert_refused_for_nul(result: subprocess.CompletedProcess[str], name: str) -> None:
+    assert result.returncode == MAKE_FAILED, result.stderr
+    assert name in result.stderr
+    assert NUL_MESSAGE in result.stderr
+
+
+@pytest.mark.parametrize("attribute", ["diff", "text"])
+def test_binaries_blocks_a_staged_binary_that_gitattributes_shows_as_text(
+    temp_repo: TempRepo, tmp_path: Path, attribute: str
+) -> None:
+    stage(temp_repo, ".gitattributes", f"*.pdf {attribute}\n".encode())
+    stage(temp_repo, "report.pdf", BINARY)
+
+    result = make(temp_repo, "binaries", path=tools_path(tmp_path))
+
+    assert_refused_for_nul(result, "report.pdf")
+
+
+def test_binaries_blocks_a_staged_binary_whose_path_holds_a_space(
+    temp_repo: TempRepo, tmp_path: Path
+) -> None:
+    stage(temp_repo, ".gitattributes", b"*.pdf diff\n")
+    stage(temp_repo, "annual report.pdf", BINARY)
+
+    result = make(temp_repo, "binaries", path=tools_path(tmp_path))
+
+    assert_refused_for_nul(result, "annual report.pdf")
+
+
+def test_binaries_blocks_the_new_side_of_a_renamed_binary(
+    temp_repo: TempRepo, tmp_path: Path
+) -> None:
+    stage(temp_repo, "old.pdf", BINARY)
+    temp_repo.git("commit", "-q", "-m", "binary")
+    stage(temp_repo, ".gitattributes", b"*.pdf diff\n")
+    temp_repo.git("mv", "old.pdf", "moved.pdf")
+
+    result = make(temp_repo, "binaries", path=tools_path(tmp_path))
+
+    assert_refused_for_nul(result, "moved.pdf")
+
+
+def test_binaries_blocks_a_nul_byte_past_the_first_8000_bytes(
+    temp_repo: TempRepo, tmp_path: Path
+) -> None:
+    stage(temp_repo, "long.txt", b"plain text\n" * 1000 + b"\x00 late\n")  # NUL at byte 11,000
+
+    result = make(temp_repo, "binaries", path=tools_path(tmp_path))
+
+    assert_refused_for_nul(result, "long.txt")
+
+
+def test_binaries_reads_the_staged_blob_not_the_working_copy(
+    temp_repo: TempRepo, tmp_path: Path
+) -> None:
+    stage(temp_repo, ".gitattributes", b"*.pdf diff\n")
+    stage(temp_repo, "report.pdf", BINARY)
+    (temp_repo.path / "report.pdf").write_text("plain text now\n")  # left unstaged
+
+    result = make(temp_repo, "binaries", path=tools_path(tmp_path))
+
+    assert_refused_for_nul(result, "report.pdf")
+
+
+# The tools the NUL half adds to the recipe: xargs -0 hands it each raw record, tr and wc count
+# a blob's bytes without its NULs.
+@pytest.mark.parametrize("tool", ["tr", "wc", "xargs"])
+def test_binaries_fails_without_a_tool_the_nul_half_needs(
+    temp_repo: TempRepo, tmp_path: Path, tool: str
+) -> None:
+    stage(temp_repo, "notes.txt", b"plain text\n")
+
+    result = make(temp_repo, "binaries", path=tools_path(tmp_path, without=tool))
+
+    assert result.returncode != 0
+    assert f"binaries: {tool} not found" in result.stderr
+
+
+def loose_object(repo: TempRepo, name: str) -> tuple[str, Path]:
+    """The staged blob id of `name` and its loose object file, made writable."""
+    blob = repo.git("rev-parse", f":{name}").strip()
+    path = repo.path / ".git" / "objects" / blob[:2] / blob[2:]
+    path.chmod(0o644)
+    return blob, path
+
+
+def cat_file(repo: TempRepo, *args: str) -> subprocess.CompletedProcess[bytes]:
+    """git cat-file in the repo, as bytes: a blob's content need not decode as text."""
+    return subprocess.run(
+        [GIT, "cat-file", *args], cwd=repo.path, env=repo.env(), capture_output=True, check=False
+    )
+
+
+def assert_unreadable(result: subprocess.CompletedProcess[str], blob: str, name: str) -> None:
+    assert result.returncode != 0
+    assert f"binaries: cannot read the staged blob {blob} of {name}" in result.stderr
+    assert NUL_MESSAGE not in result.stderr
+
+
+def test_binaries_fails_on_a_staged_blob_that_is_missing(
+    temp_repo: TempRepo, tmp_path: Path
+) -> None:
+    stage(temp_repo, "notes.txt", b"plain text\n")
+    blob, path = loose_object(temp_repo, "notes.txt")
+    path.unlink()
+
+    result = make(temp_repo, "binaries", path=tools_path(tmp_path))
+
+    assert_unreadable(result, blob, "notes.txt")
+
+
+def test_binaries_fails_on_a_staged_blob_whose_content_cannot_be_read(
+    temp_repo: TempRepo, tmp_path: Path
+) -> None:
+    # Incompressible, so cutting the object after its zlib header cuts the content, not the size.
+    content = random.Random(16).randbytes(65536)
+    stage(temp_repo, "noise.dat", content)
+    blob, path = loose_object(temp_repo, "noise.dat")
+    path.write_bytes(path.read_bytes()[:1024])
+    size = cat_file(temp_repo, "-s", blob)
+    read = cat_file(temp_repo, "blob", blob)
+    assert size.returncode == 0, size.stderr
+    assert size.stdout.strip() == str(len(content)).encode()
+    assert read.returncode != 0
+
+    result = make(temp_repo, "binaries", path=tools_path(tmp_path))
+
+    assert_unreadable(result, blob, "noise.dat")
+
+
+# BSD tr under a UTF-8 locale can stop at a byte that isn't UTF-8 and give a short count; GNU tr
+# works on bytes, so only the macOS host can fail this one.
+def test_binaries_passes_latin1_text_under_a_utf8_locale(
+    temp_repo: TempRepo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stage(temp_repo, "menu.txt", b"caf\xe9 au lait\nna\xefve cr\xe8me br\xfbl\xe9e\n")
+    monkeypatch.setenv("LC_ALL", "en_US.UTF-8")
+
+    result = make(temp_repo, "binaries", path=tools_path(tmp_path))
+
+    assert result.returncode == 0, result.stderr
+
+
+def test_binaries_reads_the_staged_blob_not_a_replacement(
+    temp_repo: TempRepo, tmp_path: Path
+) -> None:
+    stage(temp_repo, "notes.txt", b"plain text\n")
+    stage(temp_repo, ".gitattributes", b"*.pdf diff\n")
+    stage(temp_repo, "report.pdf", BINARY)
+    blob = temp_repo.git("rev-parse", ":report.pdf").strip()
+    text = temp_repo.git("rev-parse", ":notes.txt").strip()
+    temp_repo.git("replace", blob, text)
+
+    result = make(temp_repo, "binaries", path=tools_path(tmp_path))
+
+    assert_refused_for_nul(result, "report.pdf")
+
+
+def test_binaries_blocks_staged_text_that_gitattributes_hides_from_the_diff(
+    temp_repo: TempRepo, tmp_path: Path
+) -> None:
+    stage(temp_repo, ".gitattributes", b"*.txt -diff\n")
+    stage(temp_repo, "notes.txt", b"plain text\n")
+
+    result = make(temp_repo, "binaries", path=tools_path(tmp_path))
+
+    assert result.returncode == MAKE_FAILED
+    assert "notes.txt" in result.stderr
+    assert "binaries: git shows these as binary" in result.stderr
+
+
+@pytest.mark.parametrize("change", [("rm", "notes.txt"), ("mv", "notes.txt", "moved.txt")])
+def test_binaries_passes_a_deleted_or_renamed_text_file(
+    temp_repo: TempRepo, tmp_path: Path, change: tuple[str, ...]
+) -> None:
+    stage(temp_repo, "notes.txt", b"plain text\n")
+    temp_repo.git("commit", "-q", "-m", "notes")
+    temp_repo.git(*change)
+
+    result = make(temp_repo, "binaries", path=tools_path(tmp_path))
+
+    assert result.returncode == 0, result.stderr
 
 
 # make secrets
