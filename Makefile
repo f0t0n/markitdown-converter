@@ -10,7 +10,7 @@ Makefile: ;
 # Checks run in the listed order, cheapest first, even under `make -j`.
 .NOTPARALLEL:
 
-.PHONY: help doctor setup build rebuild clean staged binaries secrets shell lint types test cover check version release-check release-notes tag
+.PHONY: help doctor setup build rebuild clean e2e staged binaries secrets shell lint types test cover check version release-check release-notes tag
 
 # One venv per platform: the macOS host and the Linux VM share this clone, and each needs its own
 # binaries. --locked fails when uv.lock no longer matches pyproject.toml; --exact removes from the
@@ -52,6 +52,12 @@ rebuild: ## Rebuild the dev image from scratch, then remove older dev images
 
 clean: ## Remove every dev image (markitdown-converter-dev); regular images are untouched
 	lib/run-python lib/images.py remove
+
+# The end-to-end run against real Docker (SPEC.md, Testing Strategy): on the macOS host, at SHIP.
+# It removes every dev image first, so the first conversion builds one; regular images are
+# untouched. Where Docker isn't reachable (the sbx VM) it refuses before changing anything.
+e2e: ## macOS host only: remove every dev image, then build and convert every fixture with real Docker
+	lib/run-python tests/e2e/run.py
 
 staged:
 	@git diff --cached --quiet && echo "check: nothing is staged, so binaries and secrets check nothing" || true
