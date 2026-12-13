@@ -10,13 +10,15 @@ Makefile: ;
 # Checks run in the listed order, cheapest first, even under `make -j`.
 .NOTPARALLEL:
 
-.PHONY: help doctor setup build rebuild clean e2e staged binaries secrets shell lint types test cover check version release-check release-notes tag
+.PHONY: help doctor setup build rebuild clean e2e install update uninstall staged binaries secrets shell lint types test cover check version release-check release-notes tag
 
 # One venv per platform: the macOS host and the Linux VM share this clone, and each needs its own
 # binaries. --locked fails when uv.lock no longer matches pyproject.toml; --exact removes from the
 # venv any package the lock doesn't hold (pytest would load a stray plugin).
 VENV := .venv-$(shell uname -s)-$(shell uname -m)
 UV_RUN := env UV_PROJECT_ENVIRONMENT=$(VENV) uv run --locked --exact
+# Release versions X.Y.Z (no v), oldest first, by number: release-check and install pick the newest.
+SORT_VERSIONS := sort -t. -k1,1n -k2,2n -k3,3n
 
 help: ## List targets (default)
 	@echo "To convert a document, run bin/convert-to-markdown (see bin/convert-to-markdown --help)."
@@ -52,6 +54,30 @@ rebuild: ## Rebuild the dev image from scratch, then remove older dev images
 
 clean: ## Remove every dev image (markitdown-converter-dev); regular images are untouched
 	lib/run-python lib/images.py remove
+
+# Regular use (SPEC.md, Install, update, uninstall): the newest release tag on origin/main, exported
+# with git archive into the staging folder DEST.new, whose own install script does the rest. mkdir
+# without -p refuses a leftover DEST.new. sh has no pipefail, and tar accepts an empty archive, so
+# the install script must have arrived before it runs. Full refnames: a local branch named
+# origin/main or vX.Y.Z would win over the short name. The paths are fixed: older releases use them.
+install: ## Host: install the newest release on origin/main into ~/.local/share/convert-to-markdown
+	@t=$$(git tag --merged refs/remotes/origin/main --list 'v[0-9]*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$$' | sed 's/^v//' | $(SORT_VERSIONS) | tail -n 1) && \
+	[ -n "$$t" ] || { echo "install: no release yet: no vX.Y.Z tag on origin/main" >&2; exit 1; }; \
+	t=v$$t; d="$$HOME/.local/share/convert-to-markdown.new"; \
+	mkdir -p "$${d%/*}" || exit 1; \
+	mkdir "$$d" || { echo "install: a leftover from an earlier try: rm -r '$$d', then run this again" >&2; exit 1; }; \
+	git archive --format=tar.gz "refs/tags/$$t" | tar -xz -C "$$d" && [ -f "$$d/install" ] || { \
+	  echo "install: $$t unpacked no install script into $$d: rm -r '$$d', then run this again" >&2; exit 1; }; \
+	"$$d/install" "$$t"
+
+# git fetch --tags also fetches the remote's branches, so origin/main moves too.
+update: ## Host: git fetch --tags origin, then make install
+	git fetch --tags origin
+	@$(MAKE) --no-print-directory install
+
+uninstall: ## Host: run the installation's own uninstall (link, folder, regular images; dev images stay)
+	@u="$$HOME/.local/share/convert-to-markdown/uninstall"; \
+	if [ -e "$$u" ]; then "$$u"; else echo "uninstall: not installed"; fi
 
 # The end-to-end run against real Docker (SPEC.md, Testing Strategy): on the macOS host, at SHIP.
 # It removes every dev image first, so the first conversion builds one; regular images are
@@ -123,8 +149,8 @@ release-check: ## Ready to tag V: semver, on main, clean tree, new tag, a dated 
 	@[ "$$(git rev-parse --abbrev-ref HEAD)" = main ] || { echo "release-check: releases are tagged on main" >&2; exit 1; }
 	@[ -z "$$(git status --porcelain)" ] || { echo "release-check: the working tree is not clean: commit or stash first" >&2; exit 1; }
 	@! git rev-parse -q --verify "refs/tags/v$$V" >/dev/null || { echo "release-check: tag v$$V already exists" >&2; exit 1; }
-	@last=$$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' | sed 's/^v//' | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1); \
-	if [ -n "$$last" ] && [ "$$(printf '%s\n%s\n' "$$last" "$$V" | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)" != "$$V" ]; then \
+	@last=$$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' | sed 's/^v//' | $(SORT_VERSIONS) | tail -n 1); \
+	if [ -n "$$last" ] && [ "$$(printf '%s\n%s\n' "$$last" "$$V" | $(SORT_VERSIONS) | tail -n 1)" != "$$V" ]; then \
 	  echo "release-check: $$V is not newer than the latest release v$$last" >&2; exit 1; \
 	fi
 	@awk -v h="## [$$V] - " 'index($$0, h) == 1 && substr($$0, length(h) + 1) ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$$/ {f = 1} END {exit !f}' CHANGELOG.md || { \
