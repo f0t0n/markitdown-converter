@@ -16,3 +16,9 @@ skills = [
   "agent-skills:incremental-implementation",
   "agent-skills:debugging-and-error-recovery",
 ]
+
+[agents.code-reviewer]
+skills = ["agent-skills:code-review-and-quality"]
+
+[agents.security-auditor]
+skills = ["agent-skills:security-and-hardening"]

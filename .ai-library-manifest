@@ -1,4 +1,6 @@
 .claude/agents/claims-checker.md
+.claude/agents/code-reviewer.md
+.claude/agents/security-auditor.md
 .claude/agents/software-architect.md
 .claude/agents/software-engineer.md
 .claude/skills/design-principles/SKILL.md
@@ -11,4 +13,5 @@
 .claude/skills/design-principles/references/LoB.md
 .claude/skills/design-principles/references/Reversibility.md
 .claude/skills/design-principles/references/YAGNI.md
+.claude/skills/team-lead/SKILL.md
 .claude/skills/team-working-agreement/SKILL.md

@@ -11,3 +11,9 @@ skills = []
 
 [agents.software-engineer]
 skills = []
+
+[agents.code-reviewer]
+skills = []
+
+[agents.security-auditor]
+skills = []
