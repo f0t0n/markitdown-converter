@@ -105,9 +105,9 @@ Details, acceptance criteria and verification per task: `tasks/todo.md`.
 - [x] Task 13: The README one-liner and README's Install, Update, Uninstall, Development
 
 ### Checkpoint C: Distribution works
-- [ ] All tests pass; Success Criteria 15–17 hold; the one-liner test passes against `fake_gh`
-- [ ] The real host install waits for a pushed tag: it is proven at Checkpoint D
-- [ ] Review with the owner
+- [x] All tests pass; Success Criteria 15–17 hold; the one-liner test passes against `fake_gh`
+- [x] The real host install waits for a pushed tag: it is proven at Checkpoint D (deferred to D)
+- [x] Review with the owner
 
 ### Phase 4: Release
 - [ ] Task 14: `make release` (owner commit)

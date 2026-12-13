@@ -253,8 +253,8 @@ One task per `/agent-skills:build`: a failing test first, then the code, then `r
 **Estimated scope:** M
 
 ### Checkpoint C: Distribution works
-- [ ] All tests pass; hook ≤ 30 s; Success Criteria 15–17 hold
-- [ ] Review with the owner (the real host install is proven at Checkpoint D, once a tag is pushed)
+- [x] All tests pass; hook ≤ 30 s; Success Criteria 15–17 hold: 268 tests, hook 8.1 s (2026-12-13)
+- [x] Review with the owner (the real host install is proven at Checkpoint D, once a tag is pushed)
 
 ## Phase 4: Release
 
