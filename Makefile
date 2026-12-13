@@ -19,6 +19,7 @@ VENV := .venv-$(shell uname -s)-$(shell uname -m)
 UV_RUN := env UV_PROJECT_ENVIRONMENT=$(VENV) uv run --locked --exact
 
 help: ## List targets (default)
+	@echo "To convert a document, run bin/convert-to-markdown (see bin/convert-to-markdown --help)."
 	@echo "Targets (staged = checks only what is staged for commit; V = a semver version, e.g. V=1.2.0):"
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z0-9-]+:.*## / {printf "  %-14s %s\n", $$1, $$2}' $(firstword $(MAKEFILE_LIST))
 
