@@ -10,7 +10,7 @@ Makefile: ;
 # Checks run in the listed order, cheapest first, even under `make -j`.
 .NOTPARALLEL:
 
-.PHONY: help doctor setup build rebuild clean e2e install update uninstall staged binaries secrets shell lint types test cover check version release-check release-notes tag
+.PHONY: help doctor setup build rebuild clean e2e install update uninstall staged binaries secrets shell lint types test cover check version release-check release-notes tag release
 
 # One venv per platform: the macOS host and the Linux VM share this clone, and each needs its own
 # binaries. --locked fails when uv.lock no longer matches pyproject.toml; --exact removes from the
@@ -19,6 +19,9 @@ VENV := .venv-$(shell uname -s)-$(shell uname -m)
 UV_RUN := env UV_PROJECT_ENVIRONMENT=$(VENV) uv run --locked --exact
 # Release versions X.Y.Z (no v), oldest first, by number: release-check and install pick the newest.
 SORT_VERSIONS := sort -t. -k1,1n -k2,2n -k3,3n
+# A recipe line refusing any V but X.Y.Z (no v), before V names a ref: release-check and release.
+CHECK_V = @printf '%s\n' "$$V" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$$' || { \
+	  echo "$@: set V=X.Y.Z, a semver version without the v (got '$$V')" >&2; exit 2; }
 
 help: ## List targets (default)
 	@echo "To convert a document, run bin/convert-to-markdown (see bin/convert-to-markdown --help)."
@@ -144,8 +147,7 @@ version: ## The nearest release tag reachable from HEAD
 	@git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || echo "version: no release tag yet" >&2
 
 release-check: ## Ready to tag V: semver, on main, clean tree, new tag, a dated CHANGELOG.md section
-	@printf '%s\n' "$$V" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$$' || { \
-	  echo "release-check: set V=X.Y.Z, a semver version without the v (got '$$V')" >&2; exit 2; }
+	$(CHECK_V)
 	@[ "$$(git rev-parse --abbrev-ref HEAD)" = main ] || { echo "release-check: releases are tagged on main" >&2; exit 1; }
 	@[ -z "$$(git status --porcelain)" ] || { echo "release-check: the working tree is not clean: commit or stash first" >&2; exit 1; }
 	@! git rev-parse -q --verify "refs/tags/v$$V" >/dev/null || { echo "release-check: tag v$$V already exists" >&2; exit 1; }
@@ -162,5 +164,31 @@ release-notes: ## Print V's CHANGELOG.md section (the GitHub Release notes)
 
 tag: release-check ## Tag V on main as an annotated vX.Y.Z (local only: the owner pushes)
 	git tag -a "v$$V" -m "v$$V"
-	@echo "tag: v$$V created. On the macOS host: git push --atomic origin main v$$V"
-	@echo "tag: then: make -s release-notes V=$$V | gh release create v$$V --verify-tag --title v$$V --notes-file -"
+	@echo "tag: v$$V created; publish on the host: make release V=$$V"
+
+# The owner's one host command (SPEC.md, Releasing). Every step that can fail without side effects
+# runs first, and each checks whether it is already done, so a re-run after a failure finishes the
+# job. gh is checked before any write (in the VM, gh isn't logged in). A tag made earlier skipped
+# release-check, so its section's entries are checked before the push. --atomic pushes both refs or
+# neither (a remote main that moved ahead refuses it); --no-follow-tags, so push.followTags can't
+# publish another local tag; full refnames, as in install. The notes are read before gh runs: sh has
+# no pipefail, so a failed release-notes piped straight into gh would publish empty notes. Agents
+# never run this (AGENTS.md, Workflow).
+release: ## Host: tag V if missing, push main and the tag together, publish the GitHub Release
+	$(CHECK_V)
+	@command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1 || { \
+	  echo "release: run on the macOS host with gh logged in" >&2; exit 1; }
+	@if git rev-parse -q --verify "refs/tags/v$$V" >/dev/null; then \
+	  [ "$$(git rev-parse --abbrev-ref HEAD)" = main ] || { echo "release: releases are tagged on main" >&2; exit 1; }; \
+	  [ -z "$$(git status --porcelain)" ] || { echo "release: the working tree is not clean: commit or stash first" >&2; exit 1; }; \
+	  [ "$$(git rev-parse "refs/tags/v$$V^{commit}")" = "$$(git rev-parse HEAD)" ] || { \
+	    echo "release: tag v$$V is not at HEAD: if it isn't pushed, delete it with git tag -d v$$V, then run this again" >&2; exit 1; }; \
+	  $(MAKE) -s --no-print-directory release-notes | grep -q '^- ' || { \
+	    echo "release: the CHANGELOG.md section for $$V has no entries" >&2; exit 1; }; \
+	else \
+	  $(MAKE) --no-print-directory tag; \
+	fi
+	git push --atomic --no-follow-tags origin refs/heads/main "refs/tags/v$$V"
+	@if gh release view "v$$V" >/dev/null 2>&1; then echo "release: v$$V is already published"; exit 0; fi; \
+	notes=$$($(MAKE) -s --no-print-directory release-notes) || exit 1; \
+	printf '%s\n' "$$notes" | gh release create "v$$V" --verify-tag --title "v$$V" --notes-file -
