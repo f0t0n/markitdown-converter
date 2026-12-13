@@ -2,7 +2,7 @@
 
 Source spec: SPEC-binary-fixtures.md
 
-One task per `/agent-skills:build`: a failing test first, then the code, then `reviewer` + `auditor` on the diff, then one commit. No `CHANGELOG.md` line (the spec ships no release). The spec, this todo and `tasks/plan.md` were committed first, as their own docs commit, after `reviewer` and `auditor`. **(owner commit)**: the task changes a check file (`Makefile`); after review the agent hands the owner the exact command to commit that file alone, then commits the rest.
+One task per `/agent-skills:build`: a failing test first, then the code, then `code-reviewer` + `security-auditor` on the diff, then one commit. No `CHANGELOG.md` line (the spec ships no release). The spec, this todo and `tasks/plan.md` were committed first, as their own docs commit, after `code-reviewer` and `security-auditor`. **(owner commit)**: the task changes a check file (`Makefile`); after review the agent hands the owner the exact command to commit that file alone, then commits the rest.
 
 ## Phase 1: The check
 
@@ -14,7 +14,7 @@ One task per `/agent-skills:build`: a failing test first, then the code, then `r
 - [ ] Tests 6–11 fail against today's `Makefile` (output recorded here), and 6–15 pass with the new one (Success Criterion 1)
 - [ ] Every mutation in Success Criterion 2 fails its named test (run, then restored)
 - [ ] `make binaries` on a clean index passes in the VM and on the macOS host; only the `binaries` target and the `binaries` section plus `TOOLS` of `test_checks.py` change (Success Criteria 3, 6)
-- [ ] `reviewer` and `auditor` report no Critical or Required finding before the owner commit (Success Criterion 7)
+- [ ] `code-reviewer` and `security-auditor` report no Critical or Required finding before the owner commit (Success Criterion 7)
 
 **Verification:**
 - [ ] `make test`; `make check`
@@ -39,7 +39,7 @@ One task per `/agent-skills:build`: a failing test first, then the code, then `r
 - [ ] `SPEC-binary-fixtures.md` `Status:` reads `implemented`
 
 **Verification:**
-- [ ] `make check`; the grep above; `reviewer` and `auditor` with no Critical or Required finding (Success Criterion 7)
+- [ ] `make check`; the grep above; `code-reviewer` and `security-auditor` with no Critical or Required finding (Success Criterion 7)
 - [ ] `claims-checker` on the `SPEC.md` changes against `Makefile`, `tests/test_checks.py` and `tests/e2e/run.py`
 
 **Dependencies:** 16

@@ -10,7 +10,7 @@ This file is the quality bar for every change. Read it before writing code. **Ne
 - **No unfinished work:** no `NotImplementedError`-style stubs, no empty `except`/`catch` bodies, no catch-all exception handlers that swallow errors, and no `TODO` where the implementation should be.
 - **No easier tests:** no skipped or expected-to-fail tests, no deleted test files, and no assertions removed from tests that remain. The only exception is a skip for a tool missing on the machine, with a reason.
 - **No secrets** in source, fixtures or commit messages.
-- **Review before commit:** the `reviewer` and `auditor` subagents review the task's diff. Their Critical and Required findings are fixed, or the owner explicitly waives them, before `git commit`.
+- **Review before commit:** the `code-reviewer` and `security-auditor` subagents (installed by ai-library) review the task's diff. Their Critical and Required findings are fixed, or the owner explicitly waives them, before `git commit`.
 - **Loosening is approved by the owner, and only by the owner:** when a check blocks a change the owner has agreed to (a reworded or loosened rule, a hook, Makefile or CI edit, or binary files), the owner makes that commit themselves with `git commit --no-verify`, as its own commit holding only that change, never together with the change that failed the check, and only after `make secrets` passes on it (`--no-verify` skips the hook's secrets scan too). Agents never pass `--no-verify`.
 - **The checks' own files are the owner's:** the pre-commit hook, the `Makefile` (or whatever runs the checks), the CI workflows and the tool configs decide what is checked. Any change to them is an owner commit.
 - **Dependencies are the owner's:** any change to the lock file (a package added, removed or re-pinned) is an owner commit. A new package can switch on test plugins or behaviour with no config line.
@@ -44,7 +44,7 @@ This file is the quality bar for every change. Read it before writing code. **Ne
 |---|---|---|---|
 | BUILD | `/agent-skills:build` (after each edit) | lint and types on the changed files | a few seconds |
 | VERIFY | `/agent-skills:test` | the full test suite plus coverage on changed lines | ≤ 90 s where agents commit |
-| REVIEW | before each task commit | `reviewer` + `auditor` on the diff, then the full pre-commit hook | hook ≤ 30 s where agents commit |
+| REVIEW | before each task commit | `code-reviewer` + `security-auditor` on the diff, then the full pre-commit hook | hook ≤ 30 s where agents commit |
 | SHIP | `/agent-skills:ship` | everything, plus the tests on the macOS host, then `make tag V=X.Y.Z`; the owner then runs `make release V=X.Y.Z` on the host | no limit |
 
 ## Exceptions

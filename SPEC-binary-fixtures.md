@@ -64,7 +64,7 @@ Each test below names the half of the check it proves. A test marked **red** fai
 
 ### Commits
 
-The v0.1.0 pattern (`tasks/done/v0.1.0/plan.md`, "The checks' own files are the owner's"): the agent prepares the `Makefile` change and the failing tests in the working tree; after `reviewer` and `auditor`, the owner commits the `Makefile` alone with the command the agent hands over, `git add Makefile && make secrets && git commit --no-verify -m …` (the hook would refuse it while the task's other files differ on disk, and `--no-verify` skips its secrets scan, so `make secrets` runs first: CONSTRAINTS.md, Floor); the agent waits until `git log -1 -- Makefile` shows that commit; then the agent commits the tests, `CONSTRAINTS.md`, `SPEC.md` and the backlog through the hook, which now runs the new `binaries` on that commit.
+The v0.1.0 pattern (`tasks/done/v0.1.0/plan.md`, "The checks' own files are the owner's"): the agent prepares the `Makefile` change and the failing tests in the working tree; after `code-reviewer` and `security-auditor`, the owner commits the `Makefile` alone with the command the agent hands over, `git add Makefile && make secrets && git commit --no-verify -m …` (the hook would refuse it while the task's other files differ on disk, and `--no-verify` skips its secrets scan, so `make secrets` runs first: CONSTRAINTS.md, Floor); the agent waits until `git log -1 -- Makefile` shows that commit; then the agent commits the tests, `CONSTRAINTS.md`, `SPEC.md` and the backlog through the hook, which now runs the new `binaries` on that commit.
 
 ## Success Criteria
 
@@ -74,7 +74,7 @@ The v0.1.0 pattern (`tasks/done/v0.1.0/plan.md`, "The checks' own files are the 
 4. `CONSTRAINTS.md` "Binary diffs" row and `SPEC.md` Testing Strategy read as in New Behavior 16–18; `SPEC.md` Out of Scope has no B2 line and holds the allowlist and binary-scanning items with their triggers.
 5. `git grep -n 'B2' -- SPEC.md AGENTS.md README.md CONSTRAINTS.md tasks/backlog.md` finds nothing. (`tests/` holds two unrelated `B2` strings, an XLSX cell in `tests/e2e/run.py` and a fake token in `tests/test_install.py`, and they stay.) `tasks/backlog.md` has no B6 row, and B5 is unchanged.
 6. What must NOT change: `.githooks/pre-commit`, `pyproject.toml`, `uv.lock`, `.gitattributes`, every `Makefile` target but `binaries`, and every test outside the `binaries` section of `tests/test_checks.py` (`TOOLS` only gains the new test's tools). `git diff --stat <base>..<ship>`, from the commit before this spec to the one that marks it implemented, lists only `Makefile`, `tests/test_checks.py`, `CONSTRAINTS.md`, `SPEC.md`, `SPEC-binary-fixtures.md`, `tasks/backlog.md`, and the plan and todo under `tasks/done/binary-fixtures/`.
-7. `reviewer` and `auditor` report no Critical or Required finding on the task's diff.
+7. `code-reviewer` and `security-auditor` report no Critical or Required finding on the task's diff.
 8. When it ships: this file's `Status:` reads `implemented`, its content is folded into `SPEC.md`, and the plan and todo are in `tasks/done/binary-fixtures/`.
 
 ## Boundaries

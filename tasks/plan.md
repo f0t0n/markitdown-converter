@@ -12,7 +12,7 @@ All are the spec's; the ones that shape the order:
 
 - **Two tests, either refuses** (spec, New Behavior 1). The `numstat` test stays: it is what catches a text file hidden from gitleaks by `-diff`. The NUL test reads blobs by object id from `git diff --cached --raw -z --no-abbrev`, so no attributes source changes its answer.
 - **Fail closed** (spec, New Behavior 3): POSIX sh has no `pipefail`, so the recipe checks each step's status itself; a missing tool or unreadable blob is a failure, never a pass.
-- **The `Makefile` is the owner's** (CONSTRAINTS.md, Floor; the v0.1.0 pattern). Task 16 prepares the change and its failing tests in the working tree; after `reviewer` and `auditor`, the owner commits the `Makefile` alone with the command the agent hands over; then the agent commits the tests and the `CONSTRAINTS.md` row through the hook, which then runs the new check on that commit.
+- **The `Makefile` is the owner's** (CONSTRAINTS.md, Floor; the v0.1.0 pattern). Task 16 prepares the change and its failing tests in the working tree; after `code-reviewer` and `security-auditor`, the owner commits the `Makefile` alone with the command the agent hands over; then the agent commits the tests and the `CONSTRAINTS.md` row through the hook, which then runs the new check on that commit.
 - **The check before the docs.** Task 17's `SPEC.md` text says the gate reads the staged bytes; it lands only once that is true.
 - **BSD and GNU both.** The VM runs GNU tools, the macOS host BSD ones. The host runs the `binaries` tests from the working tree before the owner commit, so a GNU-only flag fails before it is committed.
 
