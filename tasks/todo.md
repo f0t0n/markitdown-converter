@@ -239,12 +239,12 @@ One task per `/agent-skills:build`: a failing test first, then the code, then `r
 **Description:** README: Install (the one-liner; from a clone `make install`), Update (re-run either), Uninstall (`make uninstall`, or the installation's `uninstall`), Development (`bin/convert-to-markdown`, dev images, `make clean`). `tests/fake_gh` and a test that runs the one-liner extracted verbatim from README with `sh -c`. The one-liner pipes `-O -` into `tar` (proven at Checkpoint A).
 
 **Acceptance criteria:**
-- [ ] The one-liner installs; a second run with a newer tag updates (one build, old image pruned); a failing `gh` leaves an empty `DEST.new` and the next run prints the `rm -r` hint
-- [ ] No token-like value in `fake_gh`'s argv log
+- [x] The one-liner installs; a second run with a newer tag updates (one build, old image pruned); a failing `gh` leaves an empty `DEST.new` and the next run prints the `rm -r` hint
+- [x] No token-like value in `fake_gh`'s argv log
 - [ ] README's text matches the Makefile and the scripts (`claims-checker` at Task 15)
 
 **Verification:**
-- [ ] `make test`; `make check`
+- [x] `make test`; `make check`
 
 **Dependencies:** 12
 

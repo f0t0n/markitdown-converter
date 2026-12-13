@@ -1,12 +1,54 @@
 # markitdown-converter
 
-A standalone tool for converting documents to Markdown, built on [markitdown](https://github.com/microsoft/markitdown). Clone it and run it on its own; it is not a library to install into other projects.
+`convert-to-markdown` converts one document (PDF, Word, PowerPoint, Excel, HTML, CSV, JSON, XML, EPUB, ZIP, ...) to Markdown with [markitdown](https://github.com/microsoft/markitdown) 0.1.10. markitdown runs in a sandboxed Docker container with no network, so only Docker and Python 3.11 or newer are needed on the machine. It is a standalone tool: install it, or clone it to work on it; it is not a library to add to other projects.
 
-**Status:** not built yet. The repository holds the development setup only. The first spec (`SPEC.md`) will define what it converts, how it is run and its requirements, and this README will then document usage.
+**Status:** the first release, v0.1.0, is not published yet. Until it is, run the command from a clone (see Development).
+
+```sh
+convert-to-markdown report.pdf                  # writes report.md beside it and prints its path
+convert-to-markdown -o notes/ report.pdf        # writes notes/report.md
+convert-to-markdown -o - report.pdf | less      # the Markdown on stdout
+convert-to-markdown -f report.pdf               # replaces an existing report.md
+convert-to-markdown --keep-data-uris deck.pptx  # keeps the images embedded in the document inline
+convert-to-markdown --prepare                   # builds the image if it is missing (before a batch)
+```
+
+The first conversion builds the image from markitdown's own Dockerfile: it takes a few minutes and about 1 GB of disk, and needs GitHub and PyPI. Later runs reuse it. `convert-to-markdown --help` gives every option, the formats, the output path rules, the exit codes and what goes to stdout and stderr.
+
+## Install
+
+You need Docker, Python 3.11 or newer (or [uv](https://docs.astral.sh/uv/), which finds or installs one), and either the [GitHub CLI](https://cli.github.com/) logged in (`gh auth login`) or a clone of this repository.
+
+Without a clone, run this line (it downloads the newest release with `gh`, which handles your token):
+
+```sh
+r=f0t0n/markitdown-converter; t=$(gh release view -R "$r" --json tagName -q .tagName) && d="$HOME/.local/share/convert-to-markdown.new" && mkdir -p "${d%/*}" && { mkdir "$d" || { echo "a leftover from an earlier try: rm -r '$d', then run this again" >&2; false; }; } && gh release download "$t" -R "$r" --archive=tar.gz -O - | tar -xz --strip-components=1 -C "$d" && [ -f "$d/install" ] && "$d/install" "$t"
+```
+
+From a clone, run `make install`: it installs the newest release tag pushed to `origin/main`.
+
+Either way, the release goes into `~/.local/share/convert-to-markdown`, linked from `~/.local/bin/convert-to-markdown`, and its image `markitdown-converter:0.1.10` is built. If `~/.local/bin` isn't on your `PATH`, the installer prints the line to add to your shell's startup file; it never edits that file itself. If a run stops partway, the next one names a leftover `~/.local/share/convert-to-markdown.new` and the `rm -r` command that clears it.
+
+## Update
+
+Run the same command again: the line above, or `make update` from a clone (it fetches the tags, then runs `make install`). It installs the newest release over the old one, builds that release's image only if it is missing, and removes the older `markitdown-converter` images. If the build fails, the old installation keeps working.
+
+## Uninstall
+
+From a clone, run `make uninstall`; without one, run `~/.local/share/convert-to-markdown/uninstall`. Either removes the link, the installation and every `markitdown-converter` image, and leaves the dev images alone (`make uninstall clean` removes both). Docker's build cache is shared with other projects, so it stays: `docker builder prune` clears it if you want.
 
 ## Development
 
-You need:
+A clone needs no install: `bin/convert-to-markdown` runs in place, on dev images named `markitdown-converter-dev`, so work in a clone never touches the image an installation uses.
+
+```sh
+bin/convert-to-markdown report.pdf   # converts; the first run builds the dev image
+make build                           # build the dev image if it is missing, then remove older dev images
+make rebuild                         # rebuild it from scratch, then remove older dev images
+make clean                           # remove every dev image
+```
+
+To run the checks, you need:
 
 - `git` and GNU `make`;
 - [gitleaks](https://github.com/gitleaks/gitleaks) 8.30 or newer, for the secrets check;

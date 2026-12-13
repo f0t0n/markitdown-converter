@@ -102,7 +102,7 @@ Details, acceptance criteria and verification per task: `tasks/todo.md`.
 - [x] Task 10: The installer (`install`, `lib/install.py install`)
 - [x] Task 11: The uninstaller (`uninstall`, `lib/install.py uninstall`)
 - [x] Task 12: `make install`, `make update`, `make uninstall` (owner commit)
-- [ ] Task 13: The README one-liner and README's Install, Update, Uninstall, Development
+- [x] Task 13: The README one-liner and README's Install, Update, Uninstall, Development
 
 ### Checkpoint C: Distribution works
 - [ ] All tests pass; Success Criteria 15–17 hold; the one-liner test passes against `fake_gh`

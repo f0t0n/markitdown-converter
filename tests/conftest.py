@@ -102,6 +102,48 @@ def fake_docker(isolated: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     return FakeDocker(state)
 
 
+@dataclass(frozen=True)
+class FakeGh:
+    """The state of `tests/fake_gh.py`, first on PATH as `gh`."""
+
+    state: Path
+
+    def publish(self, repo: "TempRepo", tag: str) -> None:
+        """Make `tag` of `repo` the newest release, its tarball as GitHub serves it: one top
+        folder named after the repository and the tag."""
+        releases = self.state / "releases"
+        releases.mkdir(exist_ok=True)
+        tarball = releases / f"{tag}.tar.gz"
+        prefix = f"--prefix=markitdown-converter-{tag}/"
+        repo.git("archive", "--format=tar.gz", prefix, "-o", str(tarball), f"refs/tags/{tag}")
+        (self.state / "latest").write_text(f"{tag}\n", encoding="utf-8")
+
+    def calls(self) -> list[list[str]]:
+        """Every call's arguments, in order."""
+        log = self.state / "argv.jsonl"
+        if not log.exists():
+            return []
+        return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+
+
+@pytest.fixture
+def fake_gh(isolated: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeGh:
+    """A `gh` shim first on PATH that runs the fake, asserted before any test uses it."""
+    bin_dir = tmp_path / "fake-gh-bin"
+    bin_dir.mkdir()
+    shim = bin_dir / "gh"
+    fake = Path(__file__).resolve().parent / "fake_gh.py"
+    shim.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{fake}" "$@"\n')
+    shim.chmod(0o755)
+    state = tmp_path / "fake-gh"
+    state.mkdir()
+    monkeypatch.setenv("FAKE_GH_STATE", str(state))
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
+    monkeypatch.delenv("FAKE_GH_DOWNLOAD", raising=False)
+    assert shutil.which("gh") == str(shim)
+    return FakeGh(state)
+
+
 def index_archive(home: Path) -> bytes:
     """`git archive` (tar) of the project's index, what a release of it would ship.
 

@@ -21,7 +21,7 @@ import pytest
 
 import docker
 import install
-from conftest import PROJECT, FakeDocker, TempRepo
+from conftest import PROJECT, FakeDocker, FakeGh, TempRepo
 
 VERSION = docker.MARKITDOWN_VERSION
 REGULAR = f"{docker.REPOSITORY}:{VERSION}"
@@ -1069,3 +1069,117 @@ def test_make_uninstall_with_nothing_installed_exits_0(
     assert "not installed" in result.stdout
     assert snapshot(isolated) == before
     assert fake_docker.calls() == []
+
+
+# README's one-liner (Success Criterion 18), extracted from README as written and run with sh -c,
+# against the fake gh serving the release repo's tags as GitHub's source tarballs
+
+GH_TOKEN_LIKE = re.compile(r"\bgh[opsur]_[A-Za-z0-9]+|\bgithub_pat_[A-Za-z0-9_]+")
+
+
+def readme_one_liner() -> str:
+    """The one line of README's sh blocks that downloads a release with gh."""
+    readme = (PROJECT / "README.md").read_text(encoding="utf-8")
+    blocks = re.findall(r"^```sh\n(.*?)^```$", readme, flags=re.MULTILINE | re.DOTALL)
+    lines = [
+        line for block in blocks for line in block.splitlines() if "gh release download" in line
+    ]
+    assert len(lines) == 1, lines
+    return lines[0]
+
+
+def run_one_liner(
+    cwd: Path, extra_env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["sh", "-c", readme_one_liner()],
+        cwd=cwd,
+        env=os.environ | (extra_env or {}),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_the_readme_one_liner_installs_the_newest_release(
+    released: TempRepo, fake_gh: FakeGh, fake_docker: FakeDocker, isolated: Path, tmp_path: Path
+) -> None:
+    fake_gh.publish(released, "v0.1.0")
+    paths = install.paths(isolated)
+
+    result = run_one_liner(tmp_path)
+
+    assert result.returncode == 0, result.stderr
+    assert (paths.dest / "INSTALLED").read_text(encoding="utf-8") == "v0.1.0\n"
+    assert os.readlink(paths.link) == paths.link_target
+    assert not os.path.lexists(paths.new)
+    assert [call[-2] for call in fake_docker.calls_of("build")] == [REGULAR]
+    assert "installed v0.1.0" in result.stdout.splitlines()
+    repo = "f0t0n/markitdown-converter"
+    assert fake_gh.calls() == [
+        ["release", "view", "-R", repo, "--json", "tagName", "-q", ".tagName"],
+        ["release", "download", "v0.1.0", "-R", repo, "--archive=tar.gz", "-O", "-"],
+    ]
+
+
+def test_a_second_run_of_the_one_liner_updates_with_one_build_and_prunes(
+    released: TempRepo, fake_gh: FakeGh, fake_docker: FakeDocker, isolated: Path, tmp_path: Path
+) -> None:
+    fake_gh.publish(released, "v0.1.0")
+    assert run_one_liner(tmp_path).returncode == 0
+    release(released, "v0.2.0", NEW_VERSION)
+    fake_gh.publish(released, "v0.2.0")
+    builds_before = len(fake_docker.calls_of("build"))
+
+    result = run_one_liner(tmp_path)
+
+    assert result.returncode == 0, result.stderr
+    paths = install.paths(isolated)
+    assert (paths.dest / "INSTALLED").read_text(encoding="utf-8") == "v0.2.0\n"
+    new_builds = fake_docker.calls_of("build")[builds_before:]
+    assert [call[-2] for call in new_builds] == [f"{docker.REPOSITORY}:{NEW_VERSION}"]
+    assert fake_docker.images() == [f"{docker.REPOSITORY}:{NEW_VERSION}"]
+    assert no_pull_or_no_cache(fake_docker)
+    assert "installed v0.2.0 (was v0.1.0)" in result.stdout.splitlines()
+
+
+def test_a_failing_download_leaves_an_empty_dest_new_and_the_next_run_gives_the_rm_hint(
+    released: TempRepo,
+    fake_gh: FakeGh,
+    fake_docker: FakeDocker,
+    isolated: Path,
+    tmp_path: Path,
+) -> None:
+    fake_gh.publish(released, "v0.1.0")
+    paths = install.paths(isolated)
+
+    failed = run_one_liner(tmp_path, {"FAKE_GH_DOWNLOAD": "fail"})
+
+    assert failed.returncode != 0
+    assert os.listdir(paths.new) == []
+    assert not os.path.lexists(paths.dest)
+    assert not os.path.lexists(paths.link)
+    assert fake_docker.calls() == []
+    calls_before = len(fake_gh.calls())
+
+    rerun = run_one_liner(tmp_path)
+
+    assert rerun.returncode != 0
+    assert f"rm -r '{paths.new}'" in rerun.stderr
+    assert os.listdir(paths.new) == []
+    assert fake_docker.calls() == []
+    assert [call[:2] for call in fake_gh.calls()[calls_before:]] == [["release", "view"]]
+
+
+def test_the_one_liner_puts_no_token_on_gh_command_lines(
+    released: TempRepo, fake_gh: FakeGh, fake_docker: FakeDocker, tmp_path: Path
+) -> None:
+    fake_gh.publish(released, "v0.1.0")
+    token = "ghp_" + "a1B2c3D4e5F6g7H8i9J0" * 2
+
+    result = run_one_liner(tmp_path, {"GH_TOKEN": token})
+
+    assert result.returncode == 0, result.stderr
+    logged = (fake_gh.state / "argv.jsonl").read_text(encoding="utf-8")
+    assert token not in logged
+    assert not GH_TOKEN_LIKE.search(logged)
