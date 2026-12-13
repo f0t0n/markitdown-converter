@@ -8,13 +8,18 @@ behind untagged. Environment variables pick its behaviour:
 
 - FAKE_DOCKER_DAEMON=down: every call fails as if the daemon were stopped.
 - FAKE_DOCKER_BUILD=fail: `docker build` fails.
+- FAKE_DOCKER_BUILD_EXTRA: a tag `docker build` also puts on the image it builds, as if another
+  build ran at the same time (taking that tag off the image that had it).
+- FAKE_DOCKER_INSPECT=missing: `docker image inspect` without `--format` finds no image, so the
+  tool builds on every run.
 - FAKE_DOCKER_BUILD_ID: the ID `docker build` gives its image (the build cache reusing one);
   without it, every build makes a new ID.
 - FAKE_DOCKER_IN_USE: tags or IDs, comma-separated, of images a running container uses: Docker
   refuses to remove such an image (it still takes off a tag the image has others besides).
   Removing by ID is refused when the image's tags span more than one repository.
 - FAKE_DOCKER_RUN: what the container does. `markdown` (the default) prints `# converted` and
-  its stdin; `traceback` and `partial` fail as markitdown does on a bad input (`partial` after
+  its stdin, but fails like markitdown on a type it can't convert (`-x` in UNSUPPORTED);
+  `traceback` and `partial` fail as markitdown does on a bad input (`partial` after
   printing some Markdown); `hostile` fails with terminal escapes in its message;
   `usage` prints an argument error on stdout and exits 2; `exit:N`
   exits N with one line on stderr.
@@ -45,6 +50,13 @@ markitdown._exceptions.FileConversionException: File conversion failed after 1 a
 # A document can put terminal escapes into markitdown's message: OSC 52 writes the clipboard.
 HOSTILE = (
     "markitdown._exceptions.FileConversionException: \x1b]52;c;cm0gLXJmIH4=\x07bad\tline\r\x9b2J\n"
+)
+
+# The types markitdown can't convert in the image: random bytes, and audio (no flac).
+UNSUPPORTED = {".bin", ".wav"}
+NOT_SUPPORTED = (
+    "markitdown._exceptions.UnsupportedFormatException: Could not convert stream to Markdown."
+    " No converter attempted a conversion, suggesting that the filetype is simply not supported.\n"
 )
 
 USAGE = "usage: markitdown [-h] [-v] [-o OUTPUT] ... error: unrecognized arguments: --bad"
@@ -116,7 +128,7 @@ def _inspect(state: Path, args: list[str]) -> int:
         case _:
             return _unexpected(["image", "inspect", *args])
     image = find(load_images(state), target)
-    if image is None:
+    if image is None or (fmt is None and os.environ.get("FAKE_DOCKER_INSPECT") == "missing"):
         print(f"Error: No such image: {target}", file=sys.stderr)
         return 1
     if fmt == "{{.Id}}":
@@ -185,11 +197,10 @@ def _build(state: Path, args: list[str]) -> int:
     if os.environ.get("FAKE_DOCKER_BUILD") == "fail":
         print("ERROR: failed to solve: fake network error", file=sys.stderr)
         return 1
-    ref = args[args.index("-t") + 1]
+    refs = [args[args.index("-t") + 1], *filter(None, [os.environ.get("FAKE_DOCKER_BUILD_EXTRA")])]
     images = load_images(state)
     for image in images:
-        if ref in image["tags"]:
-            image["tags"].remove(ref)
+        image["tags"] = [tag for tag in image["tags"] if tag not in refs]
     count = len((state / "argv.jsonl").read_text(encoding="utf-8").splitlines())
     image_id = os.environ.get("FAKE_DOCKER_BUILD_ID", f"sha256:build{count}")
     built = find(images, image_id)
@@ -197,7 +208,7 @@ def _build(state: Path, args: list[str]) -> int:
         labeled = "--label" in args and args[args.index("--label") + 1] == LABEL
         built = Image(id=image_id, tags=[], labeled=labeled)
         images.append(built)
-    built["tags"].append(ref)
+    built["tags"].extend(refs)
     save_images(state, images)
     return 0
 
@@ -211,6 +222,9 @@ def _run(state: Path, args: list[str]) -> int:
     if behaviour.startswith("exit:"):
         print(f"docker: fake failure {behaviour}", file=sys.stderr)
         return int(behaviour.removeprefix("exit:"))
+    if behaviour == "markdown" and "-x" in args and args[args.index("-x") + 1] in UNSUPPORTED:
+        sys.stderr.write(NOT_SUPPORTED)
+        return 1
     return _markitdown(behaviour)
 
 

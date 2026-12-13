@@ -143,11 +143,12 @@ One task per `/agent-skills:build`: a failing test first, then the code, then `r
 **Description:** `tests/e2e/` script and `make e2e`: record regular image IDs, remove every dev image, first run builds and converts the ASCII PDF, second run doesn't build, `-o -` matches, every fixture converts (generated as in `tmp/prove-docker.sh`), `.bin` and `.wav` give exit 1 with one error line, regular image IDs unchanged. Text fixtures in `tests/fixtures/`.
 
 **Acceptance criteria:**
-- [ ] `make e2e` refuses to run where Docker isn't reachable, with a clear message (VM)
+- [x] `make e2e` refuses to run where Docker isn't reachable, with a clear message (VM)
 - [ ] Owner's host run passes (Success Criteria 1, 11)
 
 **Verification:**
-- [ ] `make check` in the VM; owner runs `make e2e` on the host, output read from `tmp/output.txt`
+- [x] `make check` in the VM (the e2e also runs whole against the fake docker in `test_checks.py`)
+- [ ] Owner runs `make e2e` on the host, output read from `tmp/output.txt`
 
 **Dependencies:** 6, 7
 

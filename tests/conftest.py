@@ -90,7 +90,9 @@ def fake_docker(isolated: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     for name in (
         "FAKE_DOCKER_DAEMON",
         "FAKE_DOCKER_BUILD",
+        "FAKE_DOCKER_BUILD_EXTRA",
         "FAKE_DOCKER_BUILD_ID",
+        "FAKE_DOCKER_INSPECT",
         "FAKE_DOCKER_IN_USE",
         "FAKE_DOCKER_RUN",
     ):

@@ -412,14 +412,20 @@ def clone(fake_docker: FakeDocker, tmp_path: Path) -> Path:
     return folder
 
 
-def make_in(clone: Path, tmp_path: Path, target: str) -> subprocess.CompletedProcess[str]:
-    """Run a target in the clone, with the fake docker, a python3 and the TOOLS on PATH."""
+def make_in(
+    clone: Path, tmp_path: Path, target: str, with_docker: bool = True
+) -> subprocess.CompletedProcess[str]:
+    """Run a target in the clone, with the fake docker (unless not `with_docker`), a python3 and
+    the TOOLS on PATH."""
     python = tmp_path / "python"
     python.mkdir()
     (python / "python3").symlink_to(sys.executable)
-    docker = shutil.which("docker")
-    assert docker is not None
-    path = os.pathsep.join((str(Path(docker).parent), str(python), tools_path(tmp_path)))
+    folders = [str(python), tools_path(tmp_path)]
+    if with_docker:
+        docker = shutil.which("docker")
+        assert docker is not None
+        folders.insert(0, str(Path(docker).parent))
+    path = os.pathsep.join(folders)
     # Under `make test` the outer make's flags (-s, -n, ...) would reach this one.
     inherited = {
         k: v for k, v in os.environ.items() if k not in {"MAKEFLAGS", "MFLAGS", "MAKELEVEL"}
@@ -498,3 +504,87 @@ def test_make_clean_removes_every_dev_image_and_nothing_else(
     assert result.returncode == 0, result.stderr
     assert fake_docker.calls_of("build") == []
     assert fake_docker.images() == UNTOUCHED
+
+
+# make e2e: the host's end-to-end run (Success Criteria 1, 11, 16), here against the fake docker
+
+E2E_PASSED = "e2e: passed"
+# The suffixes the e2e converts: every fixture, then the two inputs that must fail.
+E2E_SUFFIXES = [
+    *(".pdf", ".pdf", ".docx", ".xlsx", ".csv", ".html", ".json", ".xml", ".zip", ".png"),
+    *(".bin", ".wav"),
+]
+
+
+@pytest.fixture
+def e2e_clone(clone: Path) -> Path:
+    """The clone, with the e2e script and its fixtures."""
+    for name in ("e2e", "fixtures"):
+        shutil.copytree(
+            PROJECT / "tests" / name,
+            clone / "tests" / name,
+            ignore=shutil.ignore_patterns("__pycache__"),
+        )
+    return clone
+
+
+def test_make_e2e_rebuilds_converts_every_fixture_and_keeps_only_the_current_dev_image(
+    e2e_clone: Path, fake_docker: FakeDocker, tmp_path: Path
+) -> None:
+    fake_docker.add_image(DEV_IMAGE)
+
+    result = make_in(e2e_clone, tmp_path, "e2e")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.splitlines()[-1] == E2E_PASSED
+    assert len(fake_docker.calls_of("build")) == 1
+    runs = fake_docker.calls_of("run")
+    assert [call[call.index("-x") + 1] for call in runs] == E2E_SUFFIXES
+    assert all("--network" in call and "--read-only" in call for call in runs)
+    assert fake_docker.images() == sorted([DEV_IMAGE, *UNTOUCHED])
+
+
+@pytest.mark.parametrize("with_docker", [True, False])
+def test_make_e2e_refuses_without_a_reachable_docker_and_changes_nothing(
+    e2e_clone: Path,
+    fake_docker: FakeDocker,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    with_docker: bool,
+) -> None:
+    monkeypatch.setenv("FAKE_DOCKER_DAEMON", "down")
+
+    result = make_in(e2e_clone, tmp_path, "e2e", with_docker=with_docker)
+
+    assert result.returncode == MAKE_FAILED
+    assert "e2e: error: Docker is not reachable" in result.stderr
+    assert "macOS host" in result.stderr
+    assert fake_docker.calls() == ([["version"]] if with_docker else [])
+    assert fake_docker.images() == sorted([OLD_DEV_IMAGE, *UNTOUCHED])
+
+
+@pytest.mark.parametrize(
+    ("fault", "error"),
+    [
+        (("FAKE_DOCKER_RUN", "traceback"), "first run: exit 1"),
+        # Every run builds, so the second one does too.
+        (("FAKE_DOCKER_INSPECT", "missing"), "second run: stderr"),
+        # Another build tags an older dev image, or moves a regular tag, during the run.
+        (("FAKE_DOCKER_BUILD_EXTRA", OLD_DEV_IMAGE), "dev images left"),
+        (("FAKE_DOCKER_BUILD_EXTRA", "markitdown-converter:0.1.9"), "regular images were"),
+    ],
+)
+def test_make_e2e_fails_when_a_check_fails(
+    e2e_clone: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fault: tuple[str, str],
+    error: str,
+) -> None:
+    monkeypatch.setenv(*fault)
+
+    result = make_in(e2e_clone, tmp_path, "e2e")
+
+    assert result.returncode == MAKE_FAILED
+    assert f"e2e: error: {error}" in result.stderr
+    assert E2E_PASSED not in result.stdout
