@@ -439,7 +439,7 @@ def test_control_characters_in_a_file_name_are_escaped(
 
     err = _assert_failed(code, ExitCode.USAGE, work, set(), capfd)
     assert "\x1b" not in err
-    assert "\\x1b[2Jmissing.pdf: input not found" in err
+    assert "\\x1b[2Jmissing.pdf: input path holds a control character" in err
 
 
 @pytest.mark.usefixtures("ready")
@@ -526,6 +526,19 @@ def test_usage_errors_are_exit_2_before_docker(
     code = cli.main(argv)
 
     _assert_failed(code, ExitCode.USAGE, work, {"report.pdf"}, capfd)
+    assert ready.calls() == []
+
+
+def test_a_control_character_in_a_path_is_exit_2_before_docker_and_escaped_on_stderr(
+    ready: FakeDocker, work: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    name = "report\x1b]52;c;aGk=\x07.pdf"
+    _input(work, name)
+
+    code = cli.main([name])
+
+    err = _assert_failed(code, ExitCode.USAGE, work, {name}, capfd)
+    assert "report\\x1b]52;c;aGk=\\x07.pdf: input path holds a control character" in err
     assert ready.calls() == []
 
 

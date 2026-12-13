@@ -17,3 +17,4 @@ All notable changes to this project are recorded here. The format follows [Keep 
 ### Security
 
 - Error messages on stderr escape control characters, so a document or a file name can't send terminal escape sequences (such as a clipboard write) through them.
+- A path holding a control character is refused (exit 2, before Docker): `INPUT` as given, or the output's absolute path, since the success line prints it on stdout. A file name can no longer send terminal escape sequences through that line.

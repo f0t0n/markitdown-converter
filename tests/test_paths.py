@@ -46,6 +46,31 @@ def test_rule_1_comes_before_stdout(tmp_path: Path) -> None:
         resolve_output(tmp_path / "missing.pdf", "-", force=False)
 
 
+# Rule 1 also refuses a control character in INPUT's path: a name someone else chose could hold a
+# terminal escape (OSC 52 writes the clipboard).
+
+
+@pytest.mark.parametrize("name", ["a\x1b]52;c;aGk=\x07.pdf", "a\nb.pdf", "a\tb.pdf", "a\x7f.pdf"])
+def test_rule_1_a_control_character_in_the_input_is_a_usage_error(
+    tmp_path: Path, name: str
+) -> None:
+    with pytest.raises(UsageError, match="control character"):
+        resolve_output(_input(tmp_path, name), "-", force=False)
+
+
+def test_rule_1_a_control_character_in_the_input_folder_is_a_usage_error(tmp_path: Path) -> None:
+    folder = tmp_path / "in\x1b[2J"
+    folder.mkdir()
+
+    with pytest.raises(UsageError, match="control character"):
+        resolve_output(_input(folder), "-", force=False)
+
+
+def test_rule_1_refuses_a_control_character_before_checking_existence(tmp_path: Path) -> None:
+    with pytest.raises(UsageError, match="control character"):
+        resolve_output(tmp_path / "missing\x1b.pdf", None, force=False)
+
+
 # Rule 2: no -o, the output sits beside INPUT.
 
 
@@ -188,6 +213,44 @@ def test_rule_8_a_hard_link_to_the_input_is_the_same_file(tmp_path: Path) -> Non
 
     with pytest.raises(UsageError, match="same file"):
         resolve_output(source, str(link), force=True)
+
+
+# Rule 8 also refuses a control character in the output's absolute path: stdout prints it raw.
+
+
+def test_rule_8_a_control_character_in_the_output_is_a_usage_error(tmp_path: Path) -> None:
+    with pytest.raises(UsageError, match="control character"):
+        resolve_output(_input(tmp_path), str(tmp_path / "b\x1b[31m.md"), force=True)
+
+
+def test_rule_8_a_control_character_in_the_current_folder_is_a_usage_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "cwd\x07"
+    folder.mkdir()
+    _input(folder)
+    monkeypatch.chdir(folder)
+
+    with pytest.raises(UsageError, match="control character"):
+        resolve_output(Path("a.pdf"), None, force=False)
+
+
+def test_rule_8_a_control_character_comes_before_rule_9(tmp_path: Path) -> None:
+    source = _input(tmp_path)
+    (tmp_path / "b\n.md").write_text("existing")
+
+    with pytest.raises(UsageError, match="control character"):
+        resolve_output(source, str(tmp_path / "b\n.md"), force=False)
+
+
+def test_rule_8_stdout_skips_the_output_control_character_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "cwd\x07"
+    folder.mkdir()
+    monkeypatch.chdir(folder)
+
+    assert resolve_output(_input(tmp_path), "-", force=False) is None
 
 
 # Rule 9: an existing output.

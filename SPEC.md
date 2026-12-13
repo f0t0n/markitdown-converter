@@ -54,14 +54,14 @@ markitdown is always given `-x <INPUT's last suffix>` (for example `-x .pdf`) wh
 
 ### Output path rules (checked in this order, all before Docker is called)
 
-1. `INPUT` must exist and be a regular file, else exit 2.
+1. `INPUT`, as given, must hold no control character (newline and tab included), then exist and be a regular file, else exit 2.
 2. No `-o`: the output is `INPUT` with its last suffix replaced by `.md`, in `INPUT`'s folder (`a.pdf` → `a.md`, `a.tar.gz` → `a.tar.md`, `README` → `README.md`).
 3. `-o -`: the Markdown goes to stdout; rules 8 and 9 don't apply.
 4. `-o` ends in `/`: it must be an existing directory, else exit 2; the output is `DIR/<stem>.md`.
 5. `-o` names an existing directory: the output is `DIR/<stem>.md`.
 6. `-o` has a suffix: it is the output file exactly as given, whatever the extension. Its parent must be an existing directory, else exit 2. The tool never creates directories.
 7. `-o` has no suffix and doesn't exist: exit 2, "ambiguous: end it with / for a directory, or give the file an extension".
-8. The output is the same file as `INPUT`: exit 2, even with `-f`.
+8. The output's absolute path holds a control character (the success line prints it raw on stdout, where a terminal escape such as OSC 52 would reach the terminal), or the output is the same file as `INPUT`: exit 2, even with `-f`.
 9. The output exists: a regular file is exit 3 with a message naming `-f`, unless `-f` is given; anything else (a directory, a socket) is exit 2.
 
 ### Exit codes
