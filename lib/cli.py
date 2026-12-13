@@ -10,6 +10,7 @@ import shutil
 import sys
 import tempfile
 import unicodedata
+from collections.abc import Callable
 from enum import IntEnum
 from pathlib import Path
 from typing import NoReturn
@@ -54,18 +55,29 @@ ERRORS: dict[type[Exception], ExitCode] = {
 
 def main(argv: list[str] | None = None) -> int:
     try:
-        args = _parser().parse_args(argv)
+        args = _parse(argv)
     except SystemExit as exit_:
         # argparse has printed its usage error (2) or the help (0).
         return ExitCode.USAGE if exit_.code else ExitCode.OK
+    # --rebuild replaces the build-if-missing; the image never changes without one of the flags.
+    prepare = docker.rebuild_image if args.rebuild else docker.ensure_image
     try:
-        _convert(Path(args.input), args.output, bool(args.force), bool(args.keep_data_uris))
+        if args.input is None:
+            prepare(docker.image(ROOT))
+        else:
+            source = Path(args.input)
+            _convert(source, args.output, bool(args.force), bool(args.keep_data_uris), prepare)
     except KeyboardInterrupt:
         return ExitCode.INTERRUPTED
     except tuple(ERRORS) as error:
-        print(f"{PROG}: error: {_printable(_describe(error))}", file=sys.stderr)
-        return next(code for kind, code in ERRORS.items() if isinstance(error, kind))
+        return fail(error)
     return ExitCode.OK
+
+
+def fail(error: Exception) -> ExitCode:
+    """Print the error, escaped, and return its exit code from ERRORS."""
+    print(f"{PROG}: error: {_printable(_describe(error))}", file=sys.stderr)
+    return next(code for kind, code in ERRORS.items() if isinstance(error, kind))
 
 
 def _printable(text: str) -> str:
@@ -91,13 +103,24 @@ class _Parser(argparse.ArgumentParser):
         self.exit(ExitCode.USAGE, f"{self.prog}: error: {_printable(message)}\n")
 
 
+def _parse(argv: list[str] | None) -> argparse.Namespace:
+    """The arguments; a usage error exits 2 through argparse (SystemExit)."""
+    parser = _parser()
+    args = parser.parse_args(argv)
+    if args.prepare and (args.input is not None or args.rebuild):
+        parser.error("--prepare takes no INPUT and no --rebuild")
+    if args.input is None and not (args.prepare or args.rebuild):
+        parser.error("the following arguments are required: INPUT")
+    return args
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = _Parser(
         prog=PROG,
         description="Convert one document to Markdown with markitdown, in a sandboxed container.",
         allow_abbrev=False,
     )
-    parser.add_argument("input", metavar="INPUT", help="the file to convert")
+    parser.add_argument("input", metavar="INPUT", nargs="?", help="the file to convert")
     parser.add_argument(
         "-o", "--output", metavar="PATH", help="a file, a directory, or - for stdout"
     )
@@ -107,13 +130,29 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="(markitdown option) keep embedded images inline as base64 data URIs",
     )
+    parser.add_argument(
+        "--prepare", action="store_true", help="build the image if it is missing, then exit"
+    )
+    parser.add_argument(
+        "--rebuild",
+        action="store_true",
+        help="rebuild the image from scratch (docker build --pull --no-cache), then convert INPUT"
+        " if given",
+    )
     return parser
 
 
-def _convert(source: Path, output: str | None, force: bool, keep_data_uris: bool) -> None:
+def _convert(
+    source: Path,
+    output: str | None,
+    force: bool,
+    keep_data_uris: bool,
+    prepare: Callable[[str], None],
+) -> None:
     """Convert into a temp file beside the output, then move it into place or copy it to stdout.
 
-    The temp file comes first, so an output folder the tool can't write fails before a build.
+    The temp file comes first, so an output folder the tool can't write fails before `prepare`
+    builds the image.
     """
     target = resolve_output(source, output, force)
     ref = docker.image(ROOT)
@@ -125,7 +164,7 @@ def _convert(source: Path, output: str | None, force: bool, keep_data_uris: bool
         raise UsageError(f"{folder}: cannot write the output there: {error.strerror}") from error
     try:
         with os.fdopen(fd, "wb") as out:
-            docker.ensure_image(ref)
+            prepare(ref)
             try:
                 docker.convert(ref, source, out, keep_data_uris)
             except ConversionFailedError as failed:

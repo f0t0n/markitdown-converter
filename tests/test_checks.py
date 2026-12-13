@@ -8,24 +8,27 @@ copy of the project's Makefile (and hook), never in the project itself.
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
-from conftest import GIT, PROJECT, TempRepo
+from conftest import GIT, PROJECT, FakeDocker, TempRepo
 
 MAKE = shutil.which("make") or "make"
 
-# Every command the Makefile's recipes and the hook call by name.
+# Every command the Makefile's recipes, the scripts they run and the hook call by name.
 TOOLS = (
     "awk",
     "cat",
+    "dirname",
     "echo",
     "env",
     "git",
     "gitleaks",
     "grep",
     "make",
+    "readlink",
     "rm",
     "sed",
     "shellcheck",
@@ -382,3 +385,107 @@ def test_hook_fails_without_make(temp_repo: TempRepo, tmp_path: Path) -> None:
     assert result.returncode != 0
     assert "pre-commit: make not found" in result.stderr
     assert head(temp_repo) == before
+
+
+# make build, rebuild and clean: the command, then lib/images.py (Success Criteria 14, 16)
+
+# make's own exit code for any failed recipe, whatever the command's was.
+MAKE_FAILED = 2
+DEV_IMAGE = "markitdown-converter-dev:0.1.10"
+OLD_DEV_IMAGE = "markitdown-converter-dev:0.1.9"
+# A regular image, an unlabeled one in the dev repository and an unrelated one.
+UNTOUCHED = ["markitdown-converter-dev:mine", "markitdown-converter:0.1.9", "other:1"]
+
+
+@pytest.fixture
+def clone(fake_docker: FakeDocker, tmp_path: Path) -> Path:
+    """A copy of the command and the Makefile, with an older dev image and the UNTOUCHED ones."""
+    folder = tmp_path / "clone"
+    folder.mkdir()
+    shutil.copy(PROJECT / "Makefile", folder / "Makefile")
+    for name in ("bin", "lib"):
+        shutil.copytree(PROJECT / name, folder / name, ignore=shutil.ignore_patterns("__pycache__"))
+    fake_docker.add_image(OLD_DEV_IMAGE)
+    fake_docker.add_image("markitdown-converter:0.1.9")
+    fake_docker.add_image("markitdown-converter-dev:mine", labeled=False)
+    fake_docker.add_image("other:1", labeled=False)
+    return folder
+
+
+def make_in(clone: Path, tmp_path: Path, target: str) -> subprocess.CompletedProcess[str]:
+    """Run a target in the clone, with the fake docker, a python3 and the TOOLS on PATH."""
+    python = tmp_path / "python"
+    python.mkdir()
+    (python / "python3").symlink_to(sys.executable)
+    docker = shutil.which("docker")
+    assert docker is not None
+    path = os.pathsep.join((str(Path(docker).parent), str(python), tools_path(tmp_path)))
+    # Under `make test` the outer make's flags (-s, -n, ...) would reach this one.
+    inherited = {
+        k: v for k, v in os.environ.items() if k not in {"MAKEFLAGS", "MFLAGS", "MAKELEVEL"}
+    }
+    return subprocess.run(
+        [MAKE, "-f", "Makefile", "--no-print-directory", target],
+        cwd=clone,
+        env={**inherited, "PATH": path},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+@pytest.mark.parametrize(
+    ("target", "flags"), [("build", []), ("rebuild", ["--pull", "--no-cache"])]
+)
+def test_make_build_and_rebuild_keep_only_the_current_dev_image(
+    clone: Path, fake_docker: FakeDocker, tmp_path: Path, target: str, flags: list[str]
+) -> None:
+    result = make_in(clone, tmp_path, target)
+
+    assert result.returncode == 0, result.stderr
+    (build,) = fake_docker.calls_of("build")
+    assert build[1 : 1 + len(flags)] == flags
+    assert build[-2] == DEV_IMAGE
+    assert fake_docker.images() == sorted([DEV_IMAGE, *UNTOUCHED])
+
+
+def test_make_build_with_the_image_present_builds_nothing(
+    clone: Path, fake_docker: FakeDocker, tmp_path: Path
+) -> None:
+    fake_docker.add_image(DEV_IMAGE)
+
+    result = make_in(clone, tmp_path, "build")
+
+    assert result.returncode == 0, result.stderr
+    assert fake_docker.calls_of("build") == []
+    assert fake_docker.images() == sorted([DEV_IMAGE, *UNTOUCHED])
+
+
+@pytest.mark.parametrize("target", ["build", "rebuild"])
+def test_make_build_and_rebuild_fail_with_the_command_and_remove_nothing(
+    clone: Path,
+    fake_docker: FakeDocker,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    target: str,
+) -> None:
+    monkeypatch.setenv("FAKE_DOCKER_BUILD", "fail")
+
+    result = make_in(clone, tmp_path, target)
+
+    assert result.returncode == MAKE_FAILED
+    assert "convert-to-markdown: error: building the image" in result.stderr
+    assert [call for call in fake_docker.calls() if call[:2] == ["image", "ls"]] == []
+    assert fake_docker.images() == sorted([OLD_DEV_IMAGE, *UNTOUCHED])
+
+
+def test_make_clean_removes_every_dev_image_and_nothing_else(
+    clone: Path, fake_docker: FakeDocker, tmp_path: Path
+) -> None:
+    fake_docker.add_image(DEV_IMAGE)
+
+    result = make_in(clone, tmp_path, "clean")
+
+    assert result.returncode == 0, result.stderr
+    assert fake_docker.calls_of("build") == []
+    assert fake_docker.images() == UNTOUCHED

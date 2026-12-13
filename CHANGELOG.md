@@ -11,6 +11,8 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - Development checks in `make check` and the pre-commit hook: shellcheck, ruff lint and format with per-function complexity limits, pyright strict, pytest, and 90% coverage of changed lines (diff-cover); `make setup` installs the locked tools.
 - Convert one document to Markdown with markitdown 0.1.10 in a sandboxed Docker container (no network, no capabilities, read-only): `-o PATH|-`, `-f` and `--keep-data-uris`. The image is built on first use; the output is written atomically, and exit codes 0–5 and 130 say what happened.
 - `bin/convert-to-markdown`, the command: it works through a symlink (such as one on `PATH`) and runs on `python3` 3.11 or newer, else through `uv`; with neither it exits 2 and says so.
+- `--prepare` builds the image only if it is missing, then exits (0 when ready): a warm-up before a batch and a health check. `--rebuild` rebuilds it from scratch (`docker build --pull --no-cache`), then converts `INPUT` if given, and removes the image it replaced unless another tag still uses it.
+- `make build` and `make rebuild` run `--prepare` and `--rebuild`, then remove this clone's older dev images; `make clean` removes every dev image (`markitdown-converter-dev`). Images of other repositories, or without the tool's label, are never touched, and an image in use is kept with a warning.
 
 ### Security
 

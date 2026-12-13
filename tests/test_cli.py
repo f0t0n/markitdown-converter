@@ -11,6 +11,7 @@ import pytest
 
 import cli
 import docker
+import images
 from cli import ExitCode, failure_message
 from conftest import FakeDocker
 from fake_docker import USAGE
@@ -583,3 +584,342 @@ def test_empty_stderr_relays_the_captured_stdout() -> None:
 
 def test_nothing_captured_names_the_exit_code() -> None:
     assert failure_message("", "", 3) == "markitdown exited with code 3 and no message"
+
+
+# --prepare: build only when missing, then exit (Success Criterion 8).
+
+
+def test_prepare_with_the_image_present_builds_nothing(
+    ready: FakeDocker, work: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    code = cli.main(["--prepare"])
+
+    out, err = capfd.readouterr()
+    assert code == ExitCode.OK
+    assert (out, err) == ("", "")
+    assert ready.calls_of("build") == []
+    assert ready.calls_of("run") == []
+
+
+def test_prepare_with_the_image_missing_builds_it_once(
+    fake_docker: FakeDocker, work: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    code = cli.main(["--prepare"])
+
+    out, err = capfd.readouterr()
+    assert code == ExitCode.OK
+    assert out == ""
+    assert "convert-to-markdown: building the image" in err
+    (build,) = fake_docker.calls_of("build")
+    assert "--no-cache" not in build
+    assert fake_docker.images() == [DEV_IMAGE]
+    assert _files(work) == set()
+
+
+# Docker's ways to fail before a conversion: the fake's variable, its value, the exit code.
+IMAGE_FAILURES = [
+    ("FAKE_DOCKER_DAEMON", "down", ExitCode.DOCKER_UNAVAILABLE),
+    ("FAKE_DOCKER_BUILD", "fail", ExitCode.IMAGE_FAILED),
+]
+
+
+@pytest.mark.parametrize("failure", IMAGE_FAILURES)
+@pytest.mark.usefixtures("fake_docker")
+def test_prepare_fails_as_a_conversion_would(
+    work: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+    failure: tuple[str, str, ExitCode],
+) -> None:
+    variable, value, expected = failure
+    monkeypatch.setenv(variable, value)
+
+    code = cli.main(["--prepare"])
+
+    _assert_failed(code, expected, work, set(), capfd)
+
+
+@pytest.mark.parametrize(
+    "argv", [["--prepare", "report.pdf"], ["--prepare", "--rebuild"], ["-f"], ["-o", "-"]]
+)
+def test_prepare_with_input_or_rebuild_and_no_input_at_all_are_exit_2(
+    ready: FakeDocker, work: Path, capfd: pytest.CaptureFixture[str], argv: list[str]
+) -> None:
+    _input(work)
+
+    code = cli.main(argv)
+
+    _assert_failed(code, ExitCode.USAGE, work, {"report.pdf"}, capfd)
+    assert ready.calls() == []
+
+
+# --rebuild: from scratch, then the replaced image goes if nothing else holds it.
+
+REBUILD = [
+    "build",
+    "--pull",
+    "--no-cache",
+    "--label",
+    "io.github.f0t0n.markitdown-converter=1",
+    "-t",
+    DEV_IMAGE,
+    "https://github.com/microsoft/markitdown.git#v0.1.10",
+]
+
+
+def test_rebuild_alone_builds_from_scratch_and_removes_the_replaced_image(
+    fake_docker: FakeDocker, work: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    old = fake_docker.add_image(DEV_IMAGE)
+
+    code = cli.main(["--rebuild"])
+
+    out, _ = capfd.readouterr()
+    assert code == ExitCode.OK
+    assert out == ""
+    assert fake_docker.calls_of("build") == [REBUILD]
+    assert ["image", "rm", old] in fake_docker.calls()
+    assert old not in fake_docker.image_ids()
+    assert fake_docker.images() == [DEV_IMAGE]
+    assert fake_docker.calls_of("run") == []
+
+
+def test_rebuild_with_input_rebuilds_then_converts(
+    fake_docker: FakeDocker, work: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    fake_docker.add_image(DEV_IMAGE)
+    _input(work)
+
+    code = cli.main(["--rebuild", "report.pdf"])
+
+    out, _ = capfd.readouterr()
+    assert code == ExitCode.OK
+    assert out == f"{work / 'report.md'}\n"
+    commands = [call[0] for call in fake_docker.calls() if call[0] in {"build", "run"}]
+    assert commands == ["build", "run"]
+    assert fake_docker.calls_of("build") == [REBUILD]
+
+
+def test_rebuild_with_an_existing_output_is_exit_3_before_docker(
+    ready: FakeDocker, work: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    _input(work)
+    (work / "report.md").write_bytes(b"old")
+
+    code = cli.main(["--rebuild", "report.pdf"])
+
+    _assert_failed(code, ExitCode.OUTPUT_EXISTS, work, {"report.pdf", "report.md"}, capfd)
+    assert ready.calls() == []
+
+
+def test_rebuild_with_the_image_missing_builds_and_removes_nothing(
+    fake_docker: FakeDocker, work: Path
+) -> None:
+    assert cli.main(["--rebuild"]) == ExitCode.OK
+
+    assert fake_docker.calls_of("build") == [REBUILD]
+    assert [call for call in fake_docker.calls() if call[:2] == ["image", "rm"]] == []
+    assert fake_docker.images() == [DEV_IMAGE]
+
+
+def test_rebuild_keeps_an_unchanged_image(
+    fake_docker: FakeDocker, work: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    old = fake_docker.add_image(DEV_IMAGE)
+    monkeypatch.setenv("FAKE_DOCKER_BUILD_ID", old)
+
+    assert cli.main(["--rebuild"]) == ExitCode.OK
+
+    assert [call for call in fake_docker.calls() if call[:2] == ["image", "rm"]] == []
+    assert fake_docker.image_ids() == [old]
+
+
+@pytest.mark.parametrize(
+    "others", [["markitdown-converter:0.1.10"], ["markitdown-converter:0.1.10", "mine:1"]]
+)
+def test_rebuild_never_removes_an_id_other_tags_still_hold(
+    fake_docker: FakeDocker, work: Path, others: list[str]
+) -> None:
+    # A dev and a regular build of one version can share an ID through the build cache.
+    shared = fake_docker.add_image(DEV_IMAGE)
+    for ref in others:
+        fake_docker.add_image(ref, image_id=shared)
+
+    assert cli.main(["--rebuild"]) == ExitCode.OK
+
+    assert [call for call in fake_docker.calls() if call[:2] == ["image", "rm"]] == []
+    assert fake_docker.images() == sorted([DEV_IMAGE, *others])
+    assert shared in fake_docker.image_ids()
+
+
+def test_rebuild_still_succeeds_when_docker_refuses_to_remove_the_old_image(
+    fake_docker: FakeDocker,
+    work: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    old = fake_docker.add_image(DEV_IMAGE)
+    monkeypatch.setenv("FAKE_DOCKER_IN_USE", old)
+
+    code = cli.main(["--rebuild"])
+
+    out, err = capfd.readouterr()
+    assert code == ExitCode.OK
+    assert out == ""
+    assert f"convert-to-markdown: warning: could not remove the replaced image {old}" in err
+    assert old in fake_docker.image_ids()
+
+
+@pytest.mark.parametrize("failure", IMAGE_FAILURES)
+def test_a_failed_rebuild_keeps_the_old_image(
+    fake_docker: FakeDocker,
+    work: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+    failure: tuple[str, str, ExitCode],
+) -> None:
+    variable, value, expected = failure
+    old = fake_docker.add_image(DEV_IMAGE)
+    monkeypatch.setenv(variable, value)
+
+    code = cli.main(["--rebuild"])
+
+    _assert_failed(code, expected, work, set(), capfd)
+    assert fake_docker.image_ids() == [old]
+    assert fake_docker.images() == [DEV_IMAGE]
+
+
+# remove_images and lib/images.py: one repository's labeled images, never forced.
+
+
+@pytest.fixture
+def many(fake_docker: FakeDocker) -> FakeDocker:
+    """The current and an older dev image, a regular one, an unlabeled one in the dev
+    repository and an unrelated one."""
+    fake_docker.add_image(DEV_IMAGE)
+    fake_docker.add_image("markitdown-converter-dev:0.1.9")
+    fake_docker.add_image("markitdown-converter:0.1.9")
+    fake_docker.add_image("markitdown-converter-dev:mine", labeled=False)
+    fake_docker.add_image("other:1", labeled=False)
+    return fake_docker
+
+
+UNTOUCHED = ["markitdown-converter-dev:mine", "markitdown-converter:0.1.9", "other:1"]
+
+
+def _removals(fake: FakeDocker) -> list[list[str]]:
+    return [call for call in fake.calls() if call[:2] == ["image", "rm"]]
+
+
+def test_remove_images_keeps_the_kept_one_and_other_repositories(many: FakeDocker) -> None:
+    refused = docker.remove_images(docker.DEV_REPOSITORY, keep=DEV_IMAGE)
+
+    assert refused == []
+    assert many.images() == sorted([DEV_IMAGE, *UNTOUCHED])
+    assert _removals(many) == [["image", "rm", "markitdown-converter-dev:0.1.9"]]
+
+
+def test_remove_images_without_keep_removes_every_labeled_one(many: FakeDocker) -> None:
+    assert docker.remove_images(docker.DEV_REPOSITORY, keep=None) == []
+
+    assert many.images() == UNTOUCHED
+
+
+def test_remove_images_returns_what_docker_refused(
+    many: FakeDocker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAKE_DOCKER_IN_USE", "markitdown-converter-dev:0.1.9")
+
+    refused = docker.remove_images(docker.DEV_REPOSITORY, keep=None)
+
+    assert refused == ["markitdown-converter-dev:0.1.9"]
+    assert many.images() == sorted(["markitdown-converter-dev:0.1.9", *UNTOUCHED])
+
+
+def test_remove_images_with_the_daemon_down_raises(
+    many: FakeDocker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAKE_DOCKER_DAEMON", "down")
+
+    with pytest.raises(docker.DockerUnavailableError, match="start Docker"):
+        docker.remove_images(docker.DEV_REPOSITORY, keep=None)
+
+
+def test_images_prune_keeps_only_the_current_dev_image(
+    many: FakeDocker, capfd: pytest.CaptureFixture[str]
+) -> None:
+    code = images.main(["prune"])
+
+    out, _ = capfd.readouterr()
+    assert code == ExitCode.OK
+    assert out == ""
+    assert many.images() == sorted([DEV_IMAGE, *UNTOUCHED])
+
+
+def test_images_remove_removes_every_dev_image(many: FakeDocker) -> None:
+    assert images.main(["remove"]) == ExitCode.OK
+
+    assert many.images() == UNTOUCHED
+
+
+def test_images_in_an_installation_works_on_the_regular_repository(
+    many: FakeDocker, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "installation"
+    root.mkdir()
+    (root / "INSTALLED").write_text("v0.1.0\n")
+    monkeypatch.setattr(cli, "ROOT", root)
+
+    assert images.main(["remove"]) == ExitCode.OK
+
+    assert "markitdown-converter:0.1.9" not in many.images()
+    assert "markitdown-converter-dev:0.1.9" in many.images()
+
+
+def test_images_prune_warns_about_an_image_in_use_and_succeeds(
+    many: FakeDocker, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("FAKE_DOCKER_IN_USE", "markitdown-converter-dev:0.1.9")
+
+    code = images.main(["prune"])
+
+    _, err = capfd.readouterr()
+    assert code == ExitCode.OK
+    assert "convert-to-markdown: warning: kept markitdown-converter-dev:0.1.9" in err
+
+
+def test_images_remove_fails_when_an_image_is_in_use(
+    many: FakeDocker, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("FAKE_DOCKER_IN_USE", DEV_IMAGE)
+
+    code = images.main(["remove"])
+
+    _, err = capfd.readouterr()
+    assert code == 1
+    assert f"convert-to-markdown: warning: kept {DEV_IMAGE}" in err
+    assert many.images() == sorted([DEV_IMAGE, *UNTOUCHED])
+
+
+def test_images_with_the_daemon_down_is_exit_4(
+    many: FakeDocker, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("FAKE_DOCKER_DAEMON", "down")
+
+    code = images.main(["prune"])
+
+    _, err = capfd.readouterr()
+    assert code == ExitCode.DOCKER_UNAVAILABLE
+    assert err.startswith("convert-to-markdown: error:")
+
+
+@pytest.mark.parametrize("argv", [[], ["prune", "remove"], ["--prepare"], ["clean"]])
+def test_images_with_bad_arguments_is_exit_2(
+    many: FakeDocker, capfd: pytest.CaptureFixture[str], argv: list[str]
+) -> None:
+    code = images.main(argv)
+
+    _, err = capfd.readouterr()
+    assert code == ExitCode.USAGE
+    assert "usage: images.py prune|remove" in err
+    assert many.calls() == []

@@ -15,6 +15,8 @@ from pathlib import Path
 
 import pytest
 
+from fake_docker import Image, find, load_images, save_images
+
 PROJECT = Path(__file__).resolve().parent.parent
 GIT = shutil.which("git") or "git"
 
@@ -41,13 +43,25 @@ class FakeDocker:
 
     state: Path
 
-    def add_image(self, ref: str) -> None:
-        with (self.state / "images").open("a", encoding="utf-8") as file:
-            file.write(ref + "\n")
+    def add_image(self, ref: str, image_id: str | None = None, labeled: bool = True) -> str:
+        """Tag `ref` on the image `image_id` (a new one when it doesn't exist); return its ID."""
+        images = load_images(self.state)
+        image_id = image_id or f"sha256:{ref}"
+        image = find(images, image_id)
+        if image is None:
+            image = Image(id=image_id, tags=[], labeled=labeled)
+            images.append(image)
+        image["tags"].append(ref)
+        save_images(self.state, images)
+        return image_id
 
     def images(self) -> list[str]:
-        path = self.state / "images"
-        return path.read_text(encoding="utf-8").split() if path.exists() else []
+        """Every tag, sorted."""
+        return sorted(tag for image in load_images(self.state) for tag in image["tags"])
+
+    def image_ids(self) -> list[str]:
+        """Every image's ID, tagged or not."""
+        return [image["id"] for image in load_images(self.state)]
 
     def calls(self) -> list[list[str]]:
         """Every call's arguments, in order."""
@@ -73,7 +87,13 @@ def fake_docker(isolated: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     state.mkdir()
     monkeypatch.setenv("FAKE_DOCKER_STATE", str(state))
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
-    for name in ("FAKE_DOCKER_DAEMON", "FAKE_DOCKER_BUILD", "FAKE_DOCKER_RUN"):
+    for name in (
+        "FAKE_DOCKER_DAEMON",
+        "FAKE_DOCKER_BUILD",
+        "FAKE_DOCKER_BUILD_ID",
+        "FAKE_DOCKER_IN_USE",
+        "FAKE_DOCKER_RUN",
+    ):
         monkeypatch.delenv(name, raising=False)
     assert shutil.which("docker") == str(shim)
     return FakeDocker(state)

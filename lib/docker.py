@@ -17,6 +17,7 @@ REPOSITORY = "markitdown-converter"
 DEV_REPOSITORY = "markitdown-converter-dev"
 LABEL = "io.github.f0t0n.markitdown-converter=1"
 SOURCE = f"https://github.com/microsoft/markitdown.git#v{MARKITDOWN_VERSION}"
+LS_FORMAT = "{{.Repository}}:{{.Tag}}"
 
 # No network, no capabilities, no privilege gain, a read-only root, and never a TTY or a mount.
 # --pull never stops Docker from fetching a Docker Hub image of the same name.
@@ -73,19 +74,54 @@ def ensure_image(ref: str) -> None:
     docker = _docker()
     if _quiet(docker, "image", "inspect", ref):
         return
-    if not _quiet(docker, "version"):
-        raise DockerUnavailableError("cannot reach the Docker daemon; start Docker, then re-run")
+    _require_daemon(docker)
     print(
         f"convert-to-markdown: building the image {ref} (once; takes a few minutes and about"
         " 1 GB of disk)",
         file=sys.stderr,
         flush=True,
     )
-    build = [docker, "build", "--label", LABEL, "-t", ref, SOURCE]
-    if subprocess.run(build, stdin=subprocess.DEVNULL, stdout=STDERR, check=False).returncode:
-        raise ImageFailedError(
-            f"building the image {ref} failed (its output is above); check the network, then re-run"
+    _build(docker, ref)
+
+
+def rebuild_image(ref: str) -> None:
+    """Build the image from scratch, then remove the one it replaced if no tag holds it any more.
+
+    `docker build -t` over the tag leaves the old image behind untagged; removing it by ID while
+    another tag holds it (the other context's build of this version, sharing it through the build
+    cache) would delete that image too. A refused removal only warns.
+    """
+    docker = _docker()
+    _require_daemon(docker)
+    old = _inspect(docker, "{{.Id}}", ref)
+    _build(docker, ref, "--pull", "--no-cache")
+    # An unchanged ID still holds the tag, so "no tags left" also means the ID changed.
+    if old is None or _inspect(docker, "{{len .RepoTags}}", old) != "0":
+        return
+    if not _remove(docker, old):
+        print(
+            f"convert-to-markdown: warning: could not remove the replaced image {old}; remove it"
+            f" later with: docker image rm {old}",
+            file=sys.stderr,
         )
+
+
+def remove_images(repository: str, keep: str | None) -> list[str]:
+    """Remove `repository`'s images that carry LABEL, all but `keep`; return the refs Docker
+    refused (an image a running container uses). Never forced, never a prune."""
+    docker = _docker()
+    listed = subprocess.run(
+        [docker, "image", "ls", repository, "--filter", f"label={LABEL}", "--format", LS_FORMAT],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if listed.returncode:
+        raise DockerUnavailableError(
+            f"cannot list the images: {listed.stderr.strip()}; start Docker, then re-run"
+        )
+    return [ref for ref in listed.stdout.split() if ref != keep and not _remove(docker, ref)]
 
 
 def convert(ref: str, source: Path, out: BinaryIO, keep_data_uris: bool) -> None:
@@ -117,6 +153,40 @@ def _docker() -> str:
     if docker is None:
         raise DockerUnavailableError("docker not found on PATH; install Docker, then re-run")
     return docker
+
+
+def _require_daemon(docker: str) -> None:
+    if not _quiet(docker, "version"):
+        raise DockerUnavailableError("cannot reach the Docker daemon; start Docker, then re-run")
+
+
+def _build(docker: str, ref: str, *flags: str) -> None:
+    build = [docker, "build", *flags, "--label", LABEL, "-t", ref, SOURCE]
+    if subprocess.run(build, stdin=subprocess.DEVNULL, stdout=STDERR, check=False).returncode:
+        raise ImageFailedError(
+            f"building the image {ref} failed (its output is above); check the network, then re-run"
+        )
+
+
+def _inspect(docker: str, fmt: str, target: str) -> str | None:
+    """One field of an image, or None when there is no such image."""
+    result = subprocess.run(
+        [docker, "image", "inspect", "--format", fmt, target],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
+def _remove(docker: str, target: str) -> bool:
+    """`docker image rm`, never forced, its output on stderr where Docker's reason for a refusal
+    stays visible; True when it removed the image."""
+    result = subprocess.run(
+        [docker, "image", "rm", target], stdin=subprocess.DEVNULL, stdout=STDERR, check=False
+    )
+    return result.returncode == 0
 
 
 def _quiet(docker: str, *args: str) -> bool:

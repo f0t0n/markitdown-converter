@@ -108,12 +108,12 @@ One task per `/agent-skills:build`: a failing test first, then the code, then `r
 **Description:** `--prepare` (build only if missing; not with `INPUT` or `--rebuild`), `--rebuild` (`--pull --no-cache`, label; then `rm <old-id>` only if it changed and has no tags left; a refused `rm` warns, exit unchanged). `remove_images(repository, keep)` (exact repo + label filter, never `-f`, returns refs kept). `lib/images.py prune|remove` on `repository(root)`. Makefile: `build` and `rebuild` (command, then `images.py prune`), `clean` (`images.py remove`).
 
 **Acceptance criteria:**
-- [ ] `--prepare` builds only when missing and exits 0 when ready; with `INPUT` or `--rebuild` exits 2 (Success Criterion 8)
-- [ ] `--rebuild` never removes an ID another tag holds; leaves no untagged leftover otherwise; `make build`/`rebuild` leave one dev image, `make clean` none, regular and `other:1` images untouched
-- [ ] `make build` / `make rebuild` exit with the command's success or failure (14)
+- [x] `--prepare` builds only when missing and exits 0 when ready; with `INPUT` or `--rebuild` exits 2 (Success Criterion 8)
+- [x] `--rebuild` never removes an ID another tag holds; leaves no untagged leftover otherwise; `make build`/`rebuild` leave one dev image, `make clean` none, regular and `other:1` images untouched
+- [x] `make build` / `make rebuild` exit with the command's success or failure (14)
 
 **Verification:**
-- [ ] `make test`; `make check`
+- [x] `make test`; `make check`
 
 **Dependencies:** 4, 5
 
