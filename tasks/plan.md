@@ -28,10 +28,10 @@ flowchart LR
 Details, acceptance criteria and verification are in `tasks/todo.md`.
 
 ### Phase 1: The check
-- [ ] Task 16: `make binaries` reads the staged bytes (owner commit)
+- [x] Task 16: `make binaries` reads the staged bytes (owner commit)
 
 ### Phase 2: The docs
-- [ ] Task 17: Fold the spec into `SPEC.md` and close backlog B2
+- [x] Task 17: Fold the spec into `SPEC.md` and close backlog B2
 
 ### Checkpoint E: Complete
 - [ ] All Success Criteria 1–8 of SPEC-binary-fixtures.md met; owner approves; plan and todo move to `tasks/done/binary-fixtures/`
