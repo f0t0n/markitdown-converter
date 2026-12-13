@@ -279,11 +279,11 @@ One task per `/agent-skills:build`: a failing test first, then the code, then `r
 **Description:** AGENTS.md line 5 (a release is a tag whose export is the installation; `install`/`update`/`uninstall`/`release` are the owner's host commands), README status ("not built yet" removed), CHANGELOG `[Unreleased]` complete. `claims-checker` on SPEC, CHANGELOG and what changed in README since Task 13 (which checked the rest); fix what it finds.
 
 **Acceptance criteria:**
-- [ ] `claims-checker` reports no false claim
-- [ ] No doc says the tool isn't built, or names a removed design
+- [x] `claims-checker` reports no false claim
+- [x] No doc says the tool isn't built, or names a removed design
 
 **Verification:**
-- [ ] `make check`; claims-checker report
+- [x] `make check`; claims-checker report
 
 **Dependencies:** 14
 

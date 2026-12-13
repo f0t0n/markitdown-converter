@@ -1,8 +1,8 @@
 # markitdown-converter
 
-Read `SPEC.md` (once it exists) and `CONSTRAINTS.md` before writing code. Do not weaken `CONSTRAINTS.md` to make a change pass.
+Read `SPEC.md` and `CONSTRAINTS.md` before writing code. Do not weaken `CONSTRAINTS.md` to make a change pass.
 
-A standalone application: people clone it and run it on its own. It is never installed into another project, so a release is a semver tag on `main` with a GitHub Release, not a package or an archive for other repos.
+A standalone application: people install it and run it on its own, and clone it only to work on it. It is never installed into another project. A release is a semver tag on `main` with a GitHub Release, and the tag's export is the installation (SPEC.md, Install, update, uninstall). `make install`, `make update`, `make uninstall` and `make release` are the owner's commands, run on the macOS host.
 
 ## Layout
 
@@ -38,7 +38,7 @@ Development follows the [addyosmani agent-skills](https://github.com/addyosmani/
 - Before each commit, the `reviewer` and `auditor` subagents review the task's diff. Fix their Critical and Required findings, or get the owner's explicit waiver, before `git commit`.
 - Only findings that matter become work. A finding outside the task, or an Optional one, becomes a `tasks/backlog.md` row only when it has a realistic trigger and real harm: a secret leaked, data lost, the wrong thing written or deleted, or a crash on input the owner could plausibly produce. Anything less is noted in the review summary and dropped. Brief `reviewer` and `auditor` with this bar, and give the owner the dropped ones in one line.
 - The pre-commit hook runs `make check`. Agents never pass `--no-verify`. A change a check blocks but the owner agreed to (a loosened rule, a change to the checks' own files: hook, Makefile, CI, tool configs, lock file; or binary files) is the owner's commit, made as CONSTRAINTS.md, Floor, says: its own commit, never together with the change that failed the check.
-- The owner pushes, from the macOS host. Agents never push or fetch, and never run `make release` or `gh release create`: hand the owner the command `make tag` prints.
+- The owner pushes, from the macOS host. Agents never push or fetch, and never run `make install`, `make update`, `make uninstall`, `make release` or `gh release create`: they fetch, push, run fetched code or write outside the project. Hand the owner the command `make tag` prints.
 
 ## Library agents
 

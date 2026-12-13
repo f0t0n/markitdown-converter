@@ -2,8 +2,6 @@
 
 `convert-to-markdown` converts one document (PDF, Word, PowerPoint, Excel, HTML, CSV, JSON, XML, EPUB, ZIP, ...) to Markdown with [markitdown](https://github.com/microsoft/markitdown) 0.1.10. markitdown runs in a sandboxed Docker container with no network, so only Docker and Python 3.11 or newer are needed on the machine. It is a standalone tool: install it, or clone it to work on it; it is not a library to add to other projects.
 
-**Status:** the first release, v0.1.0, is not published yet. Until it is, run the command from a clone (see Development).
-
 ```sh
 convert-to-markdown report.pdf                  # writes report.md beside it and prints its path
 convert-to-markdown -o notes/ report.pdf        # writes notes/report.md

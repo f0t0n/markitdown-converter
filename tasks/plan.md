@@ -111,7 +111,7 @@ Details, acceptance criteria and verification per task: `tasks/todo.md`.
 
 ### Phase 4: Release
 - [x] Task 14: `make release` (owner commit)
-- [ ] Task 15: AGENTS.md, CONSTRAINTS.md and changelog sweep; `claims-checker`
+- [x] Task 15: AGENTS.md, CONSTRAINTS.md and changelog sweep; `claims-checker`
 
 ### Checkpoint D: Complete (ship v0.1.0)
 - [ ] `/agent-skills:ship`: host test run, `make e2e`, `make tag V=0.1.0`; owner runs `make release V=0.1.0`
