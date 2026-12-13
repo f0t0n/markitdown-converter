@@ -1,0 +1,11 @@
+# What a release ships (SPEC.md, What a release ships): git archive and GitHub's source tarball
+# leave out everything at the top level, then put back only these. A new top-level path stays
+# out of releases until it is listed here. tests/test_archive.py checks the set.
+/*              export-ignore
+/bin            -export-ignore
+/lib            -export-ignore
+/install        -export-ignore
+/uninstall      -export-ignore
+/README.md      -export-ignore
+/LICENSE        -export-ignore
+/CHANGELOG.md   -export-ignore
