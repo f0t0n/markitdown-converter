@@ -138,7 +138,7 @@ Audio (`.wav .mp3 .m4a .mp4`) is listed by markitdown but fails in this image (D
 
 - Python ≥ 3.11, standard library only, in `lib/`; a POSIX sh entry `bin/convert-to-markdown`.
 - Docker (Docker Desktop on the macOS host), markitdown v0.1.10 built from upstream's Dockerfile.
-- Dev tools, locked in `uv.lock` (owner commit): ruff, pyright, pytest, pytest-cov, diff-cover; shellcheck and gitleaks from the system.
+- Dev tools, locked in `uv.lock` (owner commit): ruff, pyright, pytest, pytest-cov, pytest-xdist (`make test` runs 4 workers), diff-cover; shellcheck and gitleaks from the system.
 
 ## Commands
 

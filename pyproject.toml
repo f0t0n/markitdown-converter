@@ -9,7 +9,7 @@ requires-python = ">=3.11"
 dependencies = []
 
 [dependency-groups]
-dev = ["diff-cover", "pyright", "pytest", "pytest-cov", "ruff"]
+dev = ["diff-cover", "pyright", "pytest", "pytest-cov", "pytest-xdist", "ruff"]
 
 [tool.uv]
 package = false

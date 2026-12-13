@@ -101,9 +101,9 @@ types: ## pyright, strict
 	$(UV_RUN) pyright
 
 # The old report goes first: a run that collects no data writes none, and cover must not read a stale one.
-test: ## The full pytest suite, with coverage.xml for cover
+test: ## The full pytest suite on 4 workers, with coverage.xml for cover
 	rm -f coverage.xml
-	$(UV_RUN) pytest --cov --cov-report=xml:coverage.xml
+	$(UV_RUN) pytest -n 4 --cov --cov-report=xml:coverage.xml
 
 # HEAD is the base of the commit being made: the hook passes git's index, so staged lines count.
 cover: test ## At least 90% of the lines changed since HEAD covered
