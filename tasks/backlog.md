@@ -4,9 +4,19 @@ Small known issues and leftovers not fixed yet. Each entry says where it is, the
 
 Bigger deferred ideas with a trigger live in `SPEC.md`, Out of Scope.
 
+**Size** is the effort of the cheapest fix as written, tests, review and docs included, in this project's units:
+
+- **XS**: a one-line or wording fix; a wording fix needs no test, a behaviour fix still starts with a failing assertion added to an existing test.
+- **S**: one `tasks/todo.md` task in one module and its tests.
+- **M**: one task across several files (code, tests, SPEC or CONSTRAINTS), or one that needs an owner commit for a check's own files.
+- **L**: several tasks, each S or M.
+- **XL**: too big for the backlog: split it, or move it to `SPEC.md`, Out of Scope.
+
+Every row has a size. Whoever adds a row sizes it, and whoever changes its fix, or learns the fix is bigger or smaller than its size says, re-sizes it in the same commit.
+
 ## Open
 
-| # | Issue | Where | Cheapest fix | Pick up |
-|---|---|---|---|---|
-| B2 | Binary test fixtures (PDF, DOCX, XLSX: likely for a converter) are blocked by `make binaries`, so each needs an owner `--no-verify` commit (CONSTRAINTS.md, Floor) | `Makefile` `binaries`, CONSTRAINTS.md | Decide in the first spec: keep owner-only commits, or let `binaries` accept a committed list of fixture paths (with gitleaks still scanning the rest) | The first spec that adds a binary fixture |
-| B5 | The command and the installer use any image tagged `markitdown-converter:0.1.10` (or `-dev`), even one without the tool's label, so they run an image they didn't build, and `uninstall` (which removes only labelled images) leaves it behind yet reports success. Seen at Checkpoint D: in the first host run, `tmp/prove-docker.sh`'s unlabelled image was reused by both installs and kept by both uninstalls; once the owner removed it by hand, the second run built and removed the tool's own image. `--rebuild` has the other half: it takes such a tag over, then removes the replaced image by ID, deleting an image the tool didn't build | `lib/docker.py` `ensure_image` (`docker image inspect` checks the tag only) and `rebuild_image` (removes the replaced `old` without checking its label) | Inspect the label too: in `ensure_image` a tag without it is refused (exit 5) with the `docker image rm` command that clears it; `rebuild_image` refuses the same before building. The tool never removes an image without its label | The next release that touches `lib/docker.py` |
+| # | Issue | Where | Cheapest fix | Size | Pick up |
+|---|---|---|---|---|---|
+| B2 | Binary test fixtures (PDF, DOCX, XLSX: likely for a converter) are blocked by `make binaries`, so each needs an owner `--no-verify` commit (CONSTRAINTS.md, Floor) | `Makefile` `binaries`, CONSTRAINTS.md | Decide in the first spec: keep owner-only commits, or let `binaries` accept a committed list of fixture paths (with gitleaks still scanning the rest) | M (XS if owner-only commits are kept) | The first spec that adds a binary fixture |
+| B5 | The command and the installer use any image tagged `markitdown-converter:0.1.10` (or `-dev`), even one without the tool's label, so they run an image they didn't build, and `uninstall` (which removes only labelled images) leaves it behind yet reports success. Seen at Checkpoint D: in the first host run, `tmp/prove-docker.sh`'s unlabelled image was reused by both installs and kept by both uninstalls; once the owner removed it by hand, the second run built and removed the tool's own image. `--rebuild` has the other half: it takes such a tag over, then removes the replaced image by ID, deleting an image the tool didn't build | `lib/docker.py` `ensure_image` (`docker image inspect` checks the tag only) and `rebuild_image` (removes the replaced `old` without checking its label) | Inspect the label too: in `ensure_image` a tag without it is refused (exit 5) with the `docker image rm` command that clears it; `rebuild_image` refuses the same before building. The tool never removes an image without its label | M | The next release that touches `lib/docker.py` |
