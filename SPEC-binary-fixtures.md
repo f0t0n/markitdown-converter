@@ -1,6 +1,6 @@
 # Spec Delta: binary test fixtures (backlog B2) and the `.gitattributes` gap in `make binaries`
 
-Status: proposed 2026-12-13, reviewed by `software-architect` the same day; widened the same day at the owner's request to fix the `.gitattributes` gap the review surfaced, and reviewed again. Approved by the owner 2026-12-13. A change to how this repo is developed; it ships no release and adds no `CHANGELOG.md` line. Size M (`tasks/backlog.md`): the check and its tests (one task) across the `Makefile`, `tests/test_checks.py`, `CONSTRAINTS.md`, `SPEC.md` and the backlog, with an owner commit for the `Makefile`.
+Status: implemented 2026-12-13. Proposed 2026-12-13, reviewed by `software-architect` the same day; widened the same day at the owner's request to fix the `.gitattributes` gap the review surfaced, and reviewed again. Approved by the owner 2026-12-13. A change to how this repo is developed; it ships no release and adds no `CHANGELOG.md` line. Size M (`tasks/backlog.md`): the check and its tests (one task) across the `Makefile`, `tests/test_checks.py`, `CONSTRAINTS.md`, `SPEC.md` and the backlog, with an owner commit for the `Makefile`.
 
 ## Objective
 
