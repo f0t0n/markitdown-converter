@@ -91,11 +91,48 @@ e2e: ## macOS host only: remove every dev image, then build and convert every fi
 staged:
 	@git diff --cached --quiet && echo "check: nothing is staged, so binaries and secrets check nothing" || true
 
-binaries: ## Staged binary diffs, whose text gitleaks never sees (staged)
-	@stats=$$(git diff --cached --numstat) && binary=$$(printf '%s\n' "$$stats" | awk -F'\t' '$$1 == "-" {print $$3}') && [ -z "$$binary" ] || { \
+# Two halves, each listing what it refuses; exit 1 if either refuses. The numstat half follows
+# .gitattributes, so it catches a text file hidden from gitleaks by -diff. The NUL half ignores it:
+# it reads each staged blob by the object id in git diff --raw (never a :<path> lookup) and refuses
+# one that holds a NUL byte anywhere, past git's first 8,000 bytes too. --no-renames makes every
+# record two NUL-separated fields, metadata then path (a rename's new side shows as an addition);
+# xargs hands each pair to sh, which skips deletions (all-zero id) and gitlinks (160000), and prints
+# the path of a blob that loses bytes when tr deletes its NULs. It fails closed: sh has no pipefail,
+# so the tools are checked first, git diff --raw runs once alone for its status, and a record that
+# doesn't parse or a blob git can't read exits sh with 1, which makes xargs exit non-zero. A failed
+# git cat-file blob in the counting pipe writes "unread" to fd 3, which is the same capture as wc's
+# count, so the count holds that word and sh fails instead of reading a short count as a NUL byte.
+# GIT_NO_REPLACE_OBJECTS, exported once, reaches every git call here, xargs' sh included: a
+# refs/replace/ ref can't show either half another blob than the one staged. tr runs under
+# LC_ALL=C so BSD tr counts bytes, not characters, whatever the locale.
+binaries: ## Staged binary diffs, whose text gitleaks never sees, and staged blobs holding NUL bytes (staged)
+	@export GIT_NO_REPLACE_OBJECTS=1; refused=0; \
+	stats=$$(git diff --cached --numstat) && binary=$$(printf '%s\n' "$$stats" | awk -F'\t' '$$1 == "-" {print $$3}') && [ -z "$$binary" ] || { \
 	  printf '%s\n' "$$binary" >&2; \
 	  echo "binaries: git shows these as binary, so gitleaks can't read them: remove them, or the owner commits them alone (CONSTRAINTS.md, Floor)" >&2; \
-	  exit 1; }
+	  refused=1; }; \
+	for tool in git tr wc xargs; do \
+	  command -v $$tool >/dev/null 2>&1 || { echo "binaries: $$tool not found, so the staged blobs can't be read" >&2; exit 1; }; \
+	done; \
+	git diff --cached --raw -z --no-abbrev --no-renames >/dev/null || { echo "binaries: git diff --cached --raw failed" >&2; exit 1; }; \
+	nul=$$(git diff --cached --raw -z --no-abbrev --no-renames | xargs -0 -n 2 /bin/sh -c ' \
+	  fail() { echo "binaries: $$1" >&2; exit 1; }; \
+	  [ $$# -eq 0 ] && exit 0; \
+	  [ $$# -eq 2 ] || fail "git diff --raw gave a record without a path: $$1"; \
+	  path=$$2; set -f; set -- $$1; \
+	  [ $$# -eq 5 ] || fail "git diff --raw gave a record that does not parse: $$*"; \
+	  case $$4 in (*[!0]*) ;; (*) exit 0 ;; esac; \
+	  case $$2 in (100644|100755|120000) ;; (160000) exit 0 ;; (*) fail "unexpected mode $$2 for $$path" ;; esac; \
+	  size=$$(git cat-file -s "$$4") || fail "cannot read the staged blob $$4 of $$path"; \
+	  kept=$$( { { git cat-file blob "$$4" || echo unread >&3; } | LC_ALL=C tr -d "\000" | wc -c; } 3>&1 ) || fail "cannot count the bytes of $$path"; \
+	  case $$kept in (*unread*) fail "cannot read the staged blob $$4 of $$path" ;; esac; \
+	  [ $$kept -eq "$$size" ] || printf "%s\n" "$$path"; \
+	' sh) || { echo "binaries: reading the staged blobs failed" >&2; exit 1; }; \
+	[ -z "$$nul" ] || { \
+	  printf '%s\n' "$$nul" >&2; \
+	  echo "binaries: these hold NUL bytes, so they are binary whatever .gitattributes says, and gitleaks can't read them: remove them, or the owner commits them alone (CONSTRAINTS.md, Floor)" >&2; \
+	  refused=1; }; \
+	exit $$refused
 
 # gitleaks reads a root .gitleaks.toml as its config, a root .gitleaksignore as findings to skip
 # (whatever --gitleaks-ignore-path says, tested with 8.30.1) and inline gitleaks:allow markers:
