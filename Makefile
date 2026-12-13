@@ -10,7 +10,7 @@ Makefile: ;
 # Checks run in the listed order, cheapest first, even under `make -j`.
 .NOTPARALLEL:
 
-.PHONY: help doctor setup staged binaries secrets shell lint types test cover check version release-check release-notes tag
+.PHONY: help doctor setup build rebuild clean staged binaries secrets shell lint types test cover check version release-check release-notes tag
 
 # One venv per platform: the macOS host and the Linux VM share this clone, and each needs its own
 # binaries. --locked fails when uv.lock no longer matches pyproject.toml; --exact removes from the
@@ -37,6 +37,20 @@ doctor: ## Missing tools, and whether the pre-commit hook is on (read-only)
 
 setup: ## Install the locked dev tools into this platform's venv
 	env UV_PROJECT_ENVIRONMENT=$(VENV) uv sync --locked
+
+# This clone's image (SPEC.md, The image): the command builds it, so its name, source and build
+# live only in lib/docker.py; lib/images.py then removes this clone's other dev images. A failed
+# build stops make before any removal.
+build: ## Build the dev image if it is missing, then remove older dev images
+	bin/convert-to-markdown --prepare
+	lib/run-python lib/images.py prune
+
+rebuild: ## Rebuild the dev image from scratch, then remove older dev images
+	bin/convert-to-markdown --rebuild
+	lib/run-python lib/images.py prune
+
+clean: ## Remove every dev image (markitdown-converter-dev); regular images are untouched
+	lib/run-python lib/images.py remove
 
 staged:
 	@git diff --cached --quiet && echo "check: nothing is staged, so binaries and secrets check nothing" || true
