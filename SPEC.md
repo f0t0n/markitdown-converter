@@ -1,6 +1,6 @@
 # Spec: convert-to-markdown — V1 (v0.1.0)
 
-Status: proposed (2026-12-12). Interface designed with the `software-architect` agent from the owner's brief, over several rounds (the core command, the options, the Makefile split, then distribution and image lifecycle); markitdown facts read from its repo (README, raw `Dockerfile`, `__main__.py`, `_markitdown.py`) on 2026-12-12.
+Status: implemented (v0.1.0, 2026-12-13). Proposed 2026-12-12. Interface designed with the `software-architect` agent from the owner's brief, over several rounds (the core command, the options, the Makefile split, then distribution and image lifecycle); markitdown facts read from its repo (README, raw `Dockerfile`, `__main__.py`, `_markitdown.py`) on 2026-12-12.
 
 ## Decisions
 
