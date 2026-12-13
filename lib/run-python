@@ -1,0 +1,25 @@
+#!/bin/sh
+# The one Python 3.11+ lookup (SPEC.md, Architecture): runs python3 if it is 3.11 or newer, else
+# a Python 3.11+ that uv finds (or installs), else exits 2 (usage) naming both.
+# Usage: lib/run-python SCRIPT [ARG...]; arguments go to Python as they are.
+set -eu
+# -I: no PYTHON* variables or current folder, should the check ever import more than sys.
+if command -v python3 >/dev/null 2>&1 &&
+  python3 -I -c 'import sys; sys.exit(sys.version_info < (3, 11))' >/dev/null 2>&1; then
+  exec python3 "$@"
+fi
+# Never `uv run`: the command runs from folders holding other people's files, and uv would run a
+# .venv in the current folder or above it, on the host, just to read its version. --system skips
+# virtual environments (uv's own installs still count); --no-config skips their uv.toml;
+# --no-bin keeps the install from adding a python3.X to ~/.local/bin.
+if command -v uv >/dev/null 2>&1; then
+  python=$(uv --no-config python find --system '>=3.11' 2>/dev/null) || python=
+  if [ -z "$python" ] && uv --no-config python install --no-bin '>=3.11' >&2; then
+    python=$(uv --no-config python find --system '>=3.11') || python=
+  fi
+  if [ -n "$python" ]; then
+    exec "$python" "$@"
+  fi
+fi
+echo "convert-to-markdown: error: no Python 3.11 or newer: install python3 3.11+, or uv (https://docs.astral.sh/uv/), and put it on PATH" >&2
+exit 2

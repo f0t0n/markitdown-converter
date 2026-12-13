@@ -86,16 +86,16 @@ One task per `/agent-skills:build`: a failing test first, then the code, then `r
 
 **Estimated scope:** M
 
-### Task 5: Entry script and Python lookup (owner commit)
+### Task 5: Entry script and Python lookup
 
-**Description:** `bin/convert-to-markdown` (resolves its symlinks, `exec lib/run-python lib/cli.py "$@"`) and `lib/run-python` (`python3` ≥ 3.11, else `uv run --no-project --python '>=3.11'`, else exit 2 naming both). Makefile: `shell` covers both.
+**Description:** `bin/convert-to-markdown` (resolves its symlinks, `exec lib/run-python lib/cli.py "$@"`) and `lib/run-python` (`python3` ≥ 3.11, else the Python 3.11+ uv finds outside any virtual environment, installing one if needed, never `uv run`: auditor finding, SPEC.md Architecture; else exit 2 naming both). Makefile: `shell` covers both.
 
 **Acceptance criteria:**
-- [ ] Works through a symlink from another folder; exits 2 with the message when neither Python 3.11+ nor uv is on `PATH` (Success Criterion 10)
-- [ ] shellcheck clean on both
+- [x] Works through a symlink from another folder; exits 2 with the message when neither Python 3.11+ nor uv is on `PATH` (Success Criterion 10)
+- [x] shellcheck clean on both (`make shell` already finds every tracked `#!/bin/sh` script, so the Makefile needed no edit and no owner commit; backlog B3 closed by `test_entry.py`'s standard-library import test)
 
 **Verification:**
-- [ ] `make test`; `make check`; manual: `bin/convert-to-markdown --help` in the VM
+- [x] `make test`; `make check`; manual: `bin/convert-to-markdown --help` in the VM
 
 **Dependencies:** 4
 

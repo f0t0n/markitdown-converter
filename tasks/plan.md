@@ -87,7 +87,7 @@ Details, acceptance criteria and verification per task: `tasks/todo.md`.
 ### Phase 2: The command
 - [x] Task 3: Output path rules (`lib/paths.py`)
 - [x] Task 4: Convert a file through Docker (`lib/docker.py`, `lib/cli.py`, `tests/fake_docker`)
-- [ ] Task 5: Entry script and Python lookup (`bin/convert-to-markdown`, `lib/run-python`) (owner commit: shellcheck in `make check`)
+- [x] Task 5: Entry script and Python lookup (`bin/convert-to-markdown`, `lib/run-python`) (no owner commit: `make shell` already covers both)
 - [ ] Task 6: Image lifecycle: `--prepare`, `--rebuild`, `lib/images.py`, `make build`/`rebuild`/`clean` (owner commit)
 - [ ] Task 7: Full `--help`
 - [ ] Task 8: End-to-end on the host (`tests/e2e/`, `make e2e`) (owner commit)

@@ -1,0 +1,16 @@
+#!/bin/sh
+# The command (SPEC.md, Command): convert-to-markdown --help lists its options.
+# It follows its own symlinks, so a link on PATH (~/.local/bin) works, then runs lib/cli.py.
+# Installed links point at this path: never move or rename it (SPEC.md, Boundaries).
+set -eu
+self=$0
+while [ -L "$self" ]; do
+  target=$(readlink -- "$self")
+  case $target in
+    /*) self=$target ;;
+    *) self=$(dirname -- "$self")/$target ;;
+  esac
+done
+# bin/.. on disk, not by text: `cd bin && ./convert-to-markdown` works too.
+lib=$(dirname -- "$self")/../lib
+exec "$lib/run-python" "$lib/cli.py" "$@"
