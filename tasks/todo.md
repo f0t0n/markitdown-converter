@@ -185,12 +185,12 @@ One task per `/agent-skills:build`: a failing test first, then the code, then `r
 **Description:** `install` (sh → `lib/run-python lib/install.py install "$@"`) and `lib/install.py install`: steps 1–10 of the spec (own root is `DEST.new` without `.git`, link and `DEST` ownership, `INSTALLED`, `--prepare`, SIGINT-safe swap, link, in-process prune, PATH line), every removal `lstat`-checked, exit codes 0/1/2/130.
 
 **Acceptance criteria:**
-- [ ] Every refusal leaves everything but `DEST.new` unchanged as specified; a failed build keeps the old `DEST` and its image
-- [ ] A first install builds the regular image once, swaps, links; a re-install over an older version prunes only older regular images; an image in use is kept with exit 0
-- [ ] Never touches a path outside the spec's allowlist; a symlink at `DEST.old`/`DEST.new` is refused, not followed
+- [x] Every refusal leaves everything but `DEST.new` unchanged as specified; a failed build keeps the old `DEST` and its image
+- [x] A first install builds the regular image once, swaps, links; a re-install over an older version prunes only older regular images; an image in use is kept with exit 0
+- [x] Never touches a path outside the spec's allowlist; a symlink at `DEST.old`/`DEST.new` is refused, not followed
 
 **Verification:**
-- [ ] `make test` (in-process `install.main`); `make check`
+- [x] `make test` (in-process `install.main`); `make check`
 
 **Dependencies:** 6, 9
 

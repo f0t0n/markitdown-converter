@@ -7,7 +7,8 @@ Docker, a tag names one image: building a tag takes it off the image that had it
 behind untagged. Environment variables pick its behaviour:
 
 - FAKE_DOCKER_DAEMON=down: every call fails as if the daemon were stopped.
-- FAKE_DOCKER_BUILD=fail: `docker build` fails.
+- FAKE_DOCKER_BUILD=fail: `docker build` fails. FAKE_DOCKER_BUILD=interrupt:PID: it sends
+  SIGINT to the process PID (a Ctrl-C that reaches the caller), then fails with 130.
 - FAKE_DOCKER_BUILD_EXTRA: a tag `docker build` also puts on the image it builds, as if another
   build ran at the same time (taking that tag off the image that had it).
 - FAKE_DOCKER_INSPECT=missing: `docker image inspect` without `--format` finds no image, so the
@@ -27,6 +28,7 @@ behind untagged. Environment variables pick its behaviour:
 
 import json
 import os
+import signal
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -194,7 +196,11 @@ def _build(state: Path, args: list[str]) -> int:
     # The legacy builder prints its steps on stdout, BuildKit on stderr.
     print("Step 1/9 : FROM python (fake)")
     print("#1 building (fake)", file=sys.stderr)
-    if os.environ.get("FAKE_DOCKER_BUILD") == "fail":
+    behaviour = os.environ.get("FAKE_DOCKER_BUILD", "")
+    if behaviour.startswith("interrupt:"):
+        os.kill(int(behaviour.removeprefix("interrupt:")), signal.SIGINT)
+        return 130
+    if behaviour == "fail":
         print("ERROR: failed to solve: fake network error", file=sys.stderr)
         return 1
     refs = [args[args.index("-t") + 1], *filter(None, [os.environ.get("FAKE_DOCKER_BUILD_EXTRA")])]

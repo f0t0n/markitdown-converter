@@ -99,7 +99,7 @@ Details, acceptance criteria and verification per task: `tasks/todo.md`.
 
 ### Phase 3: Distribution
 - [x] Task 9: What a release ships (`.gitattributes`, `test_archive.py`) (owner commit)
-- [ ] Task 10: The installer (`install`, `lib/install.py install`)
+- [x] Task 10: The installer (`install`, `lib/install.py install`)
 - [ ] Task 11: The uninstaller (`uninstall`, `lib/install.py uninstall`)
 - [ ] Task 12: `make install`, `make update`, `make uninstall` (owner commit)
 - [ ] Task 13: The README one-liner and README's Install, Update, Uninstall, Development

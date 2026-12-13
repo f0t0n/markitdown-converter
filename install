@@ -1,0 +1,8 @@
+#!/bin/sh
+# The installer (SPEC.md, Install, update, uninstall): make install and the README line unpack a
+# release into ~/.local/share/convert-to-markdown.new and run this from there. Run anywhere else
+# (a clone), it refuses and touches nothing. Older releases run it by this name: never rename it.
+# Usage: install vX.Y.Z
+set -eu
+root=$(dirname -- "$0")
+exec "$root/lib/run-python" "$root/lib/install.py" install "$@"

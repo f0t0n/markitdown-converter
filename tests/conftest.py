@@ -101,6 +101,43 @@ def fake_docker(isolated: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     return FakeDocker(state)
 
 
+def index_archive(home: Path) -> bytes:
+    """`git archive` (tar) of the project's index, what a release of it would ship.
+
+    The archive is of the index (`git write-tree`), not of HEAD, so under the pre-commit hook it
+    holds the files being committed: these git calls keep the inherited GIT_INDEX_FILE on
+    purpose. They read no git config or attributes from outside the repository (`home` stands
+    in for HOME), which GitHub's source tarball never sees either.
+    """
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k != "XDG_CONFIG_HOME" and not k.startswith("GIT_CONFIG_")
+    }
+    env |= {
+        "HOME": str(home),
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_ATTR_NOSYSTEM": "1",
+    }
+    tree = subprocess.run(
+        [GIT, "write-tree"], cwd=PROJECT, env=env, capture_output=True, text=True, check=True
+    ).stdout.strip()
+    return subprocess.run(
+        [GIT, "archive", "--format=tar", tree],
+        cwd=PROJECT,
+        env=env,
+        capture_output=True,
+        check=True,
+    ).stdout
+
+
+@pytest.fixture(scope="session")
+def release_tar(tmp_path_factory: pytest.TempPathFactory) -> bytes:
+    """The release archive of the index, made once per test run."""
+    return index_archive(tmp_path_factory.mktemp("archive-home"))
+
+
 @dataclass(frozen=True)
 class TempRepo:
     """A git repository in tmp_path, and the one way tests run commands in it."""
