@@ -8,7 +8,9 @@ in tmp_path, so every path the installer touches is in there too.
 
 import io
 import os
+import re
 import shlex
+import shutil
 import signal
 import subprocess
 import tarfile
@@ -19,7 +21,7 @@ import pytest
 
 import docker
 import install
-from conftest import PROJECT, FakeDocker
+from conftest import PROJECT, FakeDocker, TempRepo
 
 VERSION = docker.MARKITDOWN_VERSION
 REGULAR = f"{docker.REPOSITORY}:{VERSION}"
@@ -817,3 +819,253 @@ def test_the_uninstall_script_in_a_clone_refuses_and_removes_nothing(
     assert snapshot(isolated) == before
     assert fake_docker.calls() == []
     assert (PROJECT / "bin" / "convert-to-markdown").is_file()
+
+
+# make install, update and uninstall, as subprocesses (Success Criteria 15, 16): a clone of a
+# release repo whose origin is a local bare repo, so nothing reaches the network
+
+MAKE = shutil.which("make") or "make"
+NEW_VERSION = "0.1.11"
+
+
+@pytest.fixture
+def released(
+    temp_repo: TempRepo, fake_docker: FakeDocker, release_tar: bytes, tmp_path: Path
+) -> TempRepo:
+    """The clone: the release's files and the Makefile, tagged v0.1.0 and pushed to origin."""
+    with tarfile.open(fileobj=io.BytesIO(release_tar)) as archive:
+        archive.extractall(temp_repo.path, filter="data")
+    origin = tmp_path / "origin.git"
+    temp_repo.git("init", "-q", "--bare", "-b", "main", str(origin))
+    temp_repo.git("remote", "add", "origin", str(origin))
+    release(temp_repo, "v0.1.0")
+    return temp_repo
+
+
+def release(repo: TempRepo, tag: str, version: str = VERSION, push: bool = True) -> None:
+    """Commit a release pinning markitdown `version` and tag it; push main and the tag."""
+    source = repo.path / "lib" / "docker.py"
+    pinned = f'MARKITDOWN_VERSION = "{VERSION}"'
+    text = source.read_text(encoding="utf-8")
+    assert pinned in text or f'MARKITDOWN_VERSION = "{NEW_VERSION}"' in text
+    text = re.sub(r'MARKITDOWN_VERSION = "[^"]*"', f'MARKITDOWN_VERSION = "{version}"', text)
+    source.write_text(text, encoding="utf-8")
+    with (repo.path / "README.md").open("a", encoding="utf-8") as readme:
+        readme.write(f"\n{tag}\n")
+    repo.git("add", "-A")
+    repo.git("commit", "-q", "-m", tag)
+    repo.git("tag", tag)
+    if push:
+        repo.git("push", "-q", "origin", "main", tag)
+
+
+def other_clone(repo: TempRepo, tmp_path: Path) -> TempRepo:
+    """A second clone of origin, from which a newer release is pushed (as from another machine)."""
+    other = TempRepo(tmp_path / "other", repo.empty_config)
+    repo.git("clone", "-q", str(tmp_path / "origin.git"), str(other.path))
+    other.git("config", "user.name", "Test")
+    other.git("config", "user.email", "test@example.invalid")
+    return other
+
+
+def make_in(repo: TempRepo, target: str) -> subprocess.CompletedProcess[str]:
+    """Run a target in the clone. Under `make test` the outer make's flags would reach it."""
+    env = {
+        k: v
+        for k, v in repo.env().items()
+        if k not in {"MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES"}
+    }
+    return subprocess.run(
+        [MAKE, "-f", "Makefile", "--no-print-directory", target],
+        cwd=repo.path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def no_pull_or_no_cache(fake_docker: FakeDocker) -> bool:
+    return not any(
+        flag in call for call in fake_docker.calls_of("build") for flag in ("--pull", "--no-cache")
+    )
+
+
+def test_make_install_installs_the_newest_pushed_tag(
+    released: TempRepo, fake_docker: FakeDocker, isolated: Path
+) -> None:
+    release(released, "v0.2.0", NEW_VERSION)
+    paths = install.paths(isolated)
+
+    result = make_in(released, "install")
+
+    assert result.returncode == 0, result.stderr
+    assert (paths.dest / "INSTALLED").read_text(encoding="utf-8") == "v0.2.0\n"
+    assert os.readlink(paths.link) == paths.link_target
+    assert not os.path.lexists(paths.new)
+    assert [call[-2] for call in fake_docker.calls_of("build")] == [
+        f"{docker.REPOSITORY}:{NEW_VERSION}"
+    ]
+    assert "installed v0.2.0" in result.stdout.splitlines()
+
+
+def test_make_install_orders_tags_by_number_not_text(released: TempRepo, isolated: Path) -> None:
+    release(released, "v0.10.0")
+    release(released, "v0.9.0")
+
+    result = make_in(released, "install")
+
+    assert result.returncode == 0, result.stderr
+    installed = install.paths(isolated).dest / "INSTALLED"
+    assert installed.read_text(encoding="utf-8") == "v0.10.0\n"
+
+
+def test_make_install_ignores_a_tag_not_on_origin_main(released: TempRepo, isolated: Path) -> None:
+    release(released, "v0.2.0", NEW_VERSION, push=False)
+
+    result = make_in(released, "install")
+
+    assert result.returncode == 0, result.stderr
+    installed = install.paths(isolated).dest / "INSTALLED"
+    assert installed.read_text(encoding="utf-8") == "v0.1.0\n"
+
+
+def test_make_install_ignores_a_local_branch_named_origin_main(
+    released: TempRepo, isolated: Path
+) -> None:
+    release(released, "v0.2.0", NEW_VERSION, push=False)
+    released.git("branch", "origin/main")
+
+    result = make_in(released, "install")
+
+    assert result.returncode == 0, result.stderr
+    installed = install.paths(isolated).dest / "INSTALLED"
+    assert installed.read_text(encoding="utf-8") == "v0.1.0\n"
+
+
+def test_make_install_ignores_a_tag_that_is_no_release(released: TempRepo, isolated: Path) -> None:
+    release(released, "v0.2.0.1")
+
+    result = make_in(released, "install")
+
+    assert result.returncode == 0, result.stderr
+    installed = install.paths(isolated).dest / "INSTALLED"
+    assert installed.read_text(encoding="utf-8") == "v0.1.0\n"
+
+
+def test_make_install_with_no_pushed_tag_refuses_creating_nothing(
+    temp_repo: TempRepo, fake_docker: FakeDocker, release_tar: bytes, isolated: Path, tmp_path: Path
+) -> None:
+    origin = tmp_path / "origin.git"
+    temp_repo.git("init", "-q", "--bare", "-b", "main", str(origin))
+    temp_repo.git("remote", "add", "origin", str(origin))
+    temp_repo.git("push", "-q", "origin", "main")
+    with tarfile.open(fileobj=io.BytesIO(release_tar)) as archive:
+        archive.extractall(temp_repo.path, filter="data")
+    release(temp_repo, "v0.1.0", push=False)
+    before = snapshot(isolated)
+
+    result = make_in(temp_repo, "install")
+
+    assert result.returncode != 0
+    assert "no release yet" in result.stderr
+    assert snapshot(isolated) == before
+    assert fake_docker.calls() == []
+
+
+def test_make_install_refuses_a_leftover_dest_new_with_the_rm_hint(
+    released: TempRepo, fake_docker: FakeDocker, isolated: Path
+) -> None:
+    paths = install.paths(isolated)
+    paths.new.mkdir(parents=True)
+    (paths.new / "partial").write_text("from an earlier try")
+    before = snapshot(isolated)
+
+    result = make_in(released, "install")
+
+    assert result.returncode != 0
+    assert f"rm -r '{paths.new}'" in result.stderr
+    assert snapshot(isolated) == before
+    assert fake_docker.calls() == []
+
+
+def test_make_install_refuses_a_release_without_its_install_script(
+    released: TempRepo, fake_docker: FakeDocker, isolated: Path
+) -> None:
+    released.git("rm", "-q", "install")
+    release(released, "v0.2.0")
+    paths = install.paths(isolated)
+
+    result = make_in(released, "install")
+
+    assert result.returncode != 0
+    assert "v0.2.0" in result.stderr
+    assert f"rm -r '{paths.new}'" in result.stderr
+    assert not os.path.lexists(paths.dest)
+    assert fake_docker.calls() == []
+
+
+def test_make_update_fetches_and_moves_to_the_new_version_with_one_build(
+    released: TempRepo, fake_docker: FakeDocker, isolated: Path, tmp_path: Path
+) -> None:
+    assert make_in(released, "install").returncode == 0
+    release(other_clone(released, tmp_path), "v0.2.0", NEW_VERSION)
+    builds_before = len(fake_docker.calls_of("build"))
+
+    result = make_in(released, "update")
+
+    assert result.returncode == 0, result.stderr
+    paths = install.paths(isolated)
+    assert (paths.dest / "INSTALLED").read_text(encoding="utf-8") == "v0.2.0\n"
+    new_builds = fake_docker.calls_of("build")[builds_before:]
+    assert [call[-2] for call in new_builds] == [f"{docker.REPOSITORY}:{NEW_VERSION}"]
+    assert fake_docker.images() == [f"{docker.REPOSITORY}:{NEW_VERSION}"]
+    assert no_pull_or_no_cache(fake_docker)
+    assert "installed v0.2.0 (was v0.1.0)" in result.stdout.splitlines()
+
+
+def test_make_update_with_the_same_version_builds_nothing_and_still_prunes(
+    released: TempRepo, fake_docker: FakeDocker, isolated: Path, tmp_path: Path
+) -> None:
+    assert make_in(released, "install").returncode == 0
+    fake_docker.add_image(f"{docker.REPOSITORY}:0.1.9")
+    release(other_clone(released, tmp_path), "v0.1.1")
+    builds_before = len(fake_docker.calls_of("build"))
+
+    result = make_in(released, "update")
+
+    assert result.returncode == 0, result.stderr
+    paths = install.paths(isolated)
+    assert (paths.dest / "INSTALLED").read_text(encoding="utf-8") == "v0.1.1\n"
+    assert fake_docker.calls_of("build")[builds_before:] == []
+    assert fake_docker.images() == [REGULAR]
+    assert no_pull_or_no_cache(fake_docker)
+
+
+def test_make_uninstall_runs_the_installations_uninstall(
+    released: TempRepo, fake_docker: FakeDocker, isolated: Path
+) -> None:
+    assert make_in(released, "install").returncode == 0
+    fake_docker.add_image(DEV)
+
+    result = make_in(released, "uninstall")
+
+    assert result.returncode == 0, result.stderr
+    paths = install.paths(isolated)
+    assert not os.path.lexists(paths.dest)
+    assert not os.path.lexists(paths.link)
+    assert fake_docker.images() == [DEV]
+    assert "uninstalled v0.1.0" in result.stdout.splitlines()
+
+
+def test_make_uninstall_with_nothing_installed_exits_0(
+    released: TempRepo, fake_docker: FakeDocker, isolated: Path
+) -> None:
+    before = snapshot(isolated)
+
+    result = make_in(released, "uninstall")
+
+    assert result.returncode == 0, result.stderr
+    assert "not installed" in result.stdout
+    assert snapshot(isolated) == before
+    assert fake_docker.calls() == []

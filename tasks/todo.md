@@ -221,12 +221,12 @@ One task per `/agent-skills:build`: a failing test first, then the code, then `r
 **Description:** Makefile targets: `install` (newest semver tag on `origin/main`, shared sort variable with `release-check`, `mkdir` `DEST.new` with the `rm -r` hint, `git archive | tar`, arrival check, run `DEST.new/install`), `update` (`git fetch --tags origin`, then `install`), `uninstall` (run `DEST/uninstall` or say `not installed`). Subprocess tests against a temp repo with v0.1.0/v0.2.0 and a bare `origin`.
 
 **Acceptance criteria:**
-- [ ] Installs the newest pushed tag; an unpushed tag is ignored; no pushed tag refuses
-- [ ] Update v0.1.0 → v0.2.0 builds once and prunes; same version builds nothing and still prunes; no call holds `--pull` or `--no-cache`
-- [ ] Uninstall with nothing installed exits 0 (Success Criteria 15, 16)
+- [x] Installs the newest pushed tag; an unpushed tag is ignored; no pushed tag refuses
+- [x] Update v0.1.0 → v0.2.0 builds once and prunes; same version builds nothing and still prunes; no call holds `--pull` or `--no-cache`
+- [x] Uninstall with nothing installed exits 0 (Success Criteria 15, 16)
 
 **Verification:**
-- [ ] `make test`; `make check`; hook ≤ 30 s (these tests are the slowest)
+- [x] `make test`; `make check`; hook ≤ 30 s (these tests are the slowest): `make check` 8.4 s in the VM, 264 tests
 
 **Dependencies:** 11
 
