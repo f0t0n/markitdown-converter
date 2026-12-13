@@ -1,0 +1,8 @@
+#!/bin/sh
+# The uninstaller (SPEC.md, Install, update, uninstall): make uninstall and the README run it from
+# the installation, ~/.local/share/convert-to-markdown. Run anywhere else (a clone), it refuses and
+# removes nothing. Older releases run it by this name: never rename it.
+# Usage: uninstall
+set -eu
+root=$(dirname -- "$0")
+exec "$root/lib/run-python" "$root/lib/install.py" uninstall "$@"

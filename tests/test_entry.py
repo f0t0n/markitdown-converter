@@ -23,6 +23,7 @@ from conftest import PROJECT
 ENTRY = PROJECT / "bin" / "convert-to-markdown"
 RUN_PYTHON = PROJECT / "lib" / "run-python"
 INSTALL = PROJECT / "install"
+UNINSTALL = PROJECT / "uninstall"
 LIB = PROJECT / "lib"
 # The commands the two scripts call by name; sh itself comes from the #!/bin/sh line.
 TOOLS = ("dirname", "readlink")
@@ -381,7 +382,7 @@ def test_lib_module_imports_with_the_standard_library_alone(module: str) -> None
 @pytest.mark.skipif(shutil.which("shellcheck") is None, reason="shellcheck is not installed")
 def test_scripts_pass_shellcheck() -> None:
     result = subprocess.run(
-        ["shellcheck", "--norc", str(ENTRY), str(RUN_PYTHON), str(INSTALL)],
+        ["shellcheck", "--norc", str(ENTRY), str(RUN_PYTHON), str(INSTALL), str(UNINSTALL)],
         capture_output=True,
         text=True,
         check=False,

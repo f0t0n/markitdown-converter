@@ -1,4 +1,4 @@
-"""The installer (SPEC.md, Install, update, uninstall; Testing Strategy, Install).
+"""The installer and uninstaller (SPEC.md, Install, update, uninstall; Testing Strategy, Install).
 
 `install.main` runs in-process, so coverage counts, from a `DEST.new` unpacked from `git archive`
 of the index: `install.ROOT` is pointed at it, as the shipped `install` script's own root would
@@ -246,7 +246,7 @@ def test_a_leftover_dest_old_is_removed(reinstall: install.Paths) -> None:
         ["install", "v0.2.0-rc1"],
         ["install", "v0.2.0\n"],
         ["install", "v0.2.0", "extra"],
-        ["uninstall"],
+        ["update", "v0.2.0"],
         [],
     ],
 )
@@ -519,3 +519,301 @@ def test_when_moving_back_fails_too_the_message_gives_the_mv_command(
 
     mv = f"mv {shlex.quote(str(reinstall.old))} {shlex.quote(str(reinstall.dest))}"
     assert mv in capsys.readouterr().err
+
+
+# Uninstall
+
+
+@pytest.fixture
+def installed(
+    isolated: Path, fake_docker: FakeDocker, release_tar: bytes, monkeypatch: pytest.MonkeyPatch
+) -> install.Paths:
+    """v0.1.0 installed, with its image, and the installation's own uninstall about to run."""
+    paths = stage(isolated, release_tar, monkeypatch)
+    assert install.main(["install", "v0.1.0"]) == install.OK
+    monkeypatch.setattr(install, "ROOT", paths.dest)
+    return paths
+
+
+def run_uninstall() -> int:
+    return install.main(["uninstall"])
+
+
+def test_uninstall_removes_the_link_the_installation_and_every_regular_image(
+    installed: install.Paths, fake_docker: FakeDocker, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_docker.add_image(f"{docker.REPOSITORY}:0.1.9")
+    fake_docker.add_image(DEV)
+    fake_docker.add_image(f"{docker.REPOSITORY}:unlabeled", labeled=False)
+    fake_docker.add_image("other:1")
+    capsys.readouterr()
+
+    assert run_uninstall() == install.OK
+
+    assert not os.path.lexists(installed.link)
+    assert not os.path.lexists(installed.dest)
+    assert fake_docker.images() == sorted([DEV, f"{docker.REPOSITORY}:unlabeled", "other:1"])
+    out = capsys.readouterr().out
+    assert out.splitlines()[0] == "uninstalled v0.1.0"
+    assert "docker builder prune" in out
+
+
+def test_uninstall_leaves_only_the_parent_folders(installed: install.Paths, isolated: Path) -> None:
+    installed.new.mkdir()
+    installed.old.mkdir()
+    (installed.old / "leftover").write_text("x")
+
+    assert run_uninstall() == install.OK
+
+    assert set(snapshot(isolated)) == {
+        str(isolated / ".local"),
+        str(isolated / ".local" / "share"),
+        str(isolated / ".local" / "bin"),
+    }
+
+
+def test_uninstall_removes_a_broken_link_with_our_target(installed: install.Paths) -> None:
+    (installed.dest / "bin" / "convert-to-markdown").unlink()
+    assert not installed.link.exists()
+
+    assert run_uninstall() == install.OK
+
+    assert not os.path.lexists(installed.link)
+
+
+def test_uninstall_with_no_link_works(installed: install.Paths) -> None:
+    installed.link.unlink()
+
+    assert run_uninstall() == install.OK
+
+    assert not os.path.lexists(installed.dest)
+
+
+@pytest.mark.parametrize(
+    "arrange", [make_foreign_link, make_broken_foreign_link, make_file_at_link, make_folder_at_link]
+)
+def test_uninstall_refuses_a_foreign_link_touching_nothing(
+    installed: install.Paths,
+    tmp_path: Path,
+    fake_docker: FakeDocker,
+    capsys: pytest.CaptureFixture[str],
+    arrange: Callable[[install.Paths, Path], None],
+) -> None:
+    installed.link.unlink()
+    installed.link.parent.rmdir()
+    arrange(installed, tmp_path)
+    calls = len(fake_docker.calls())
+    before = snapshot(tmp_path)
+
+    assert run_uninstall() == install.REFUSED
+
+    assert snapshot(tmp_path) == before
+    assert len(fake_docker.calls()) == calls
+    assert fake_docker.images() == [REGULAR]
+    assert "convert-to-markdown uninstall: error:" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("arrange", [make_dest_old_link, make_dest_old_file])
+def test_uninstall_refuses_a_dest_old_that_is_no_folder_touching_nothing(
+    installed: install.Paths,
+    tmp_path: Path,
+    fake_docker: FakeDocker,
+    arrange: Callable[[install.Paths, Path], None],
+) -> None:
+    arrange(installed, tmp_path)
+    before = snapshot(tmp_path)
+
+    assert run_uninstall() == install.REFUSED
+
+    assert snapshot(tmp_path) == before
+    assert fake_docker.images() == [REGULAR]
+
+
+def test_uninstall_refuses_a_dest_new_that_is_a_link_touching_nothing(
+    installed: install.Paths, tmp_path: Path, fake_docker: FakeDocker
+) -> None:
+    (tmp_path / "precious").mkdir()
+    (tmp_path / "precious" / "data").write_text("keep me")
+    installed.new.symlink_to(tmp_path / "precious")
+    before = snapshot(tmp_path)
+
+    assert run_uninstall() == install.REFUSED
+
+    assert snapshot(tmp_path) == before
+    assert fake_docker.images() == [REGULAR]
+
+
+def test_uninstall_from_an_own_root_other_than_dest_refuses_touching_nothing(
+    installed: install.Paths,
+    tmp_path: Path,
+    fake_docker: FakeDocker,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(install, "ROOT", PROJECT)
+    before = snapshot(tmp_path)
+
+    assert run_uninstall() == install.REFUSED
+
+    assert snapshot(tmp_path) == before
+    assert fake_docker.images() == [REGULAR]
+    assert "convert-to-markdown uninstall: error:" in capsys.readouterr().err
+
+
+def test_uninstall_from_an_installation_elsewhere_refuses_touching_nothing(
+    installed: install.Paths,
+    tmp_path: Path,
+    fake_docker: FakeDocker,
+    release_tar: bytes,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    elsewhere = stage(tmp_path / "elsewhere", release_tar, monkeypatch).new
+    (elsewhere / "INSTALLED").write_text("v0.1.0\n")
+    before = snapshot(tmp_path)
+
+    assert run_uninstall() == install.REFUSED
+
+    assert snapshot(tmp_path) == before
+    assert fake_docker.images() == [REGULAR]
+
+
+def test_uninstall_refuses_a_dest_without_installed_touching_nothing(
+    installed: install.Paths, tmp_path: Path, fake_docker: FakeDocker
+) -> None:
+    (installed.dest / "INSTALLED").unlink()
+    before = snapshot(tmp_path)
+
+    assert run_uninstall() == install.REFUSED
+
+    assert snapshot(tmp_path) == before
+    assert fake_docker.images() == [REGULAR]
+
+
+def test_uninstall_refuses_an_installed_marker_that_is_a_link(
+    installed: install.Paths, tmp_path: Path, fake_docker: FakeDocker
+) -> None:
+    marker = installed.dest / "INSTALLED"
+    (tmp_path / "marker").write_text("v0.1.0\n")
+    marker.unlink()
+    marker.symlink_to(tmp_path / "marker")
+    before = snapshot(tmp_path)
+
+    assert run_uninstall() == install.REFUSED
+
+    assert snapshot(tmp_path) == before
+
+
+@pytest.mark.parametrize("home", [None, "", "home"])
+def test_uninstall_with_no_absolute_home_refuses_touching_nothing(
+    installed: install.Paths,
+    tmp_path: Path,
+    isolated: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    home: str | None,
+) -> None:
+    monkeypatch.chdir(isolated.parent)
+    before = snapshot(tmp_path)
+    if home is None:
+        monkeypatch.delenv("HOME")
+    else:
+        monkeypatch.setenv("HOME", home)
+
+    assert run_uninstall() == install.REFUSED
+
+    assert snapshot(tmp_path) == before
+
+
+def test_uninstall_with_an_argument_refuses_touching_nothing(
+    installed: install.Paths, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    before = snapshot(tmp_path)
+
+    assert install.main(["uninstall", "v0.1.0"]) == install.REFUSED
+
+    assert snapshot(tmp_path) == before
+    assert "convert-to-markdown uninstall: error: usage: uninstall" in capsys.readouterr().err
+
+
+def test_uninstall_with_no_docker_removes_the_rest_and_exits_0(
+    installed: install.Paths, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    empty = tmp_path / "empty-bin"
+    empty.mkdir()
+    monkeypatch.setenv("PATH", str(empty))
+
+    assert run_uninstall() == install.OK
+
+    assert not os.path.lexists(installed.link)
+    assert not os.path.lexists(installed.dest)
+
+
+def test_a_stopped_daemon_exits_1_keeping_dest_and_a_rerun_finishes(
+    installed: install.Paths,
+    fake_docker: FakeDocker,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("FAKE_DOCKER_DAEMON", "down")
+
+    assert run_uninstall() == install.FAILED
+
+    assert (installed.dest / "INSTALLED").is_file()
+    assert "convert-to-markdown uninstall: error:" in capsys.readouterr().err
+    monkeypatch.delenv("FAKE_DOCKER_DAEMON")
+
+    assert run_uninstall() == install.OK
+
+    assert not os.path.lexists(installed.dest)
+    assert fake_docker.images() == []
+
+
+def test_an_image_in_use_exits_1_keeping_dest_and_a_rerun_finishes(
+    installed: install.Paths,
+    fake_docker: FakeDocker,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("FAKE_DOCKER_IN_USE", REGULAR)
+
+    assert run_uninstall() == install.FAILED
+
+    assert (installed.dest / "INSTALLED").is_file()
+    assert fake_docker.images() == [REGULAR]
+    err = capsys.readouterr().err
+    assert f"convert-to-markdown uninstall: error: kept {REGULAR}" in err
+    assert shlex.quote(str(installed.dest / "uninstall")) in err
+    monkeypatch.delenv("FAKE_DOCKER_IN_USE")
+
+    assert run_uninstall() == install.OK
+
+    assert not os.path.lexists(installed.dest)
+    assert fake_docker.images() == []
+
+
+def test_ctrl_c_during_uninstall_exits_130(
+    installed: install.Paths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def interrupted(repository: str, keep: str | None) -> list[str]:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(docker, "remove_images", interrupted)
+
+    assert run_uninstall() == install.INTERRUPTED
+
+    assert (installed.dest / "INSTALLED").is_file()
+
+
+def test_the_uninstall_script_in_a_clone_refuses_and_removes_nothing(
+    isolated: Path, fake_docker: FakeDocker
+) -> None:
+    before = snapshot(isolated)
+
+    result = subprocess.run(
+        [str(PROJECT / "uninstall")], capture_output=True, text=True, check=False
+    )
+
+    assert result.returncode == install.REFUSED
+    assert "convert-to-markdown uninstall: error:" in result.stderr
+    assert snapshot(isolated) == before
+    assert fake_docker.calls() == []
+    assert (PROJECT / "bin" / "convert-to-markdown").is_file()

@@ -203,12 +203,12 @@ One task per `/agent-skills:build`: a failing test first, then the code, then `r
 **Description:** `uninstall` (sh → `lib/install.py uninstall`): own root is `DEST` with `INSTALLED`; foreign link refused with nothing touched; our link removed; regular images removed in-process (no docker = nothing to remove; stopped daemon or in use = exit 1, `DEST` kept); then `DEST`, `DEST.new`, `DEST.old` removed; build-cache note. `test_archive.py` now asserts the full shipped set.
 
 **Acceptance criteria:**
-- [ ] Removes link, `DEST` and every regular image; dev images untouched
-- [ ] A stopped daemon exits 1 with `DEST` kept and a re-run finishes; no `docker` exits 0
-- [ ] The archive holds exactly the release set (Success Criterion 17)
+- [x] Removes link, `DEST` and every regular image; dev images untouched
+- [x] A stopped daemon exits 1 with `DEST` kept and a re-run finishes; no `docker` exits 0
+- [x] The archive holds exactly the release set (Success Criterion 17)
 
 **Verification:**
-- [ ] `make test`; `make check`
+- [x] `make test`; `make check`
 
 **Dependencies:** 10
 

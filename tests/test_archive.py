@@ -16,8 +16,6 @@ import docker
 from conftest import GIT, PROJECT, index_archive
 
 RELEASE = {"bin", "lib", "install", "uninstall", "README.md", "LICENSE", "CHANGELOG.md"}
-# The release set minus `uninstall`, which Task 11 adds.
-SHIPPED_NOW = RELEASE - {"uninstall"}
 
 
 def archive_members(home: Path) -> list[str]:
@@ -26,11 +24,10 @@ def archive_members(home: Path) -> list[str]:
         return archive.getnames()
 
 
-def test_the_archive_holds_nothing_outside_the_release_set(isolated: Path) -> None:
+def test_the_archive_holds_exactly_the_release_set(isolated: Path) -> None:
     top_level = {PurePosixPath(name).parts[0] for name in archive_members(isolated)}
 
-    assert top_level - RELEASE == set()
-    assert top_level >= SHIPPED_NOW
+    assert top_level == RELEASE
 
 
 def test_the_archive_holds_no_installed_marker(isolated: Path) -> None:
