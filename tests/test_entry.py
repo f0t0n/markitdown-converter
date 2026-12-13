@@ -6,9 +6,13 @@ the scripts a PATH holding only what it names, so the machine's own Python and u
 """
 
 import os
+import pty
+import select
 import shutil
 import subprocess
 import sys
+import termios
+import time
 from pathlib import Path
 
 import pytest
@@ -104,6 +108,58 @@ def test_follows_a_chain_of_links_in_folders_with_spaces(isolated: Path, tmp_pat
 
     assert result.returncode == 0, result.stderr
     assert result.stdout.startswith("usage: convert-to-markdown")
+
+
+def _help_on_a_terminal(tmp_path: Path, home: Path) -> bytes:
+    """`--help` with stdout on a pseudo-terminal, as a person at a terminal runs it.
+
+    This side keeps the terminal end open until the child exits, so no OS drops output still
+    unread (macOS may once the last writer closes) and a read never hits EOF or EIO early.
+    """
+    path = os.pathsep.join(str(folder) for folder in (host_python(tmp_path), tools_dir(tmp_path)))
+    primary, secondary = pty.openpty()
+    try:
+        # No output post-processing (onlcr would turn each \n into \r\n): the bytes as written.
+        attrs = termios.tcgetattr(secondary)
+        attrs[1] &= ~termios.OPOST
+        termios.tcsetattr(secondary, termios.TCSANOW, attrs)
+        env = {"PATH": path, "HOME": str(home), "TERM": "xterm-256color", "COLUMNS": "40"}
+        with subprocess.Popen([str(ENTRY), "--help"], stdout=secondary, env=env) as process:
+            out = b""
+            deadline = time.monotonic() + 30
+            while time.monotonic() < deadline:
+                if select.select([primary], [], [], 0.1)[0]:
+                    out += os.read(primary, 4096)
+                elif process.poll() is not None:
+                    break
+            assert process.wait(timeout=1) == 0
+        return out
+    finally:
+        os.close(secondary)
+        os.close(primary)
+
+
+def test_help_is_the_same_bytes_on_a_terminal_and_in_a_pipe(isolated: Path, tmp_path: Path) -> None:
+    piped = [
+        run(
+            [str(ENTRY), "--help"],
+            host_python(tmp_path / str(n)),
+            tools_dir(tmp_path / str(n)),
+            home=isolated,
+            cwd=tmp_path,
+            **env,
+        )
+        for n, env in enumerate(
+            [{}, {"COLUMNS": "40", "FORCE_COLOR": "1", "TERM": "xterm-256color"}, {"NO_COLOR": "1"}]
+        )
+    ]
+
+    terminal = _help_on_a_terminal(tmp_path / "tty", isolated)
+
+    assert [result.returncode for result in piped] == [0, 0, 0]
+    assert piped[0].stdout == piped[1].stdout == piped[2].stdout
+    assert terminal == piped[0].stdout.encode()
+    assert b"\x1b" not in terminal
 
 
 def test_runs_in_place_from_its_own_folder(isolated: Path, tmp_path: Path) -> None:

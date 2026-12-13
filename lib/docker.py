@@ -18,6 +18,28 @@ DEV_REPOSITORY = "markitdown-converter-dev"
 LABEL = "io.github.f0t0n.markitdown-converter=1"
 SOURCE = f"https://github.com/microsoft/markitdown.git#v{MARKITDOWN_VERSION}"
 LS_FORMAT = "{{.Repository}}:{{.Tag}}"
+BUILD_COST = "takes a few minutes and about 1 GB of disk"
+
+# What the image converts, as advice in --help: family, extensions, note. markitdown also detects
+# content, so this isn't a closed list. Re-read it from the image whenever MARKITDOWN_VERSION
+# changes (SPEC.md, Formats).
+FORMATS: tuple[tuple[str, tuple[str, ...], str], ...] = (
+    ("PDF", (".pdf",), ""),
+    ("Word", (".docx",), "not .doc"),
+    ("PowerPoint", (".pptx",), "not .ppt"),
+    ("Excel", (".xlsx",), "a table per sheet"),
+    ("HTML", (".html", ".htm"), ""),
+    ("CSV", (".csv",), "as a table"),
+    ("Text, Markdown, JSON", (".txt", ".text", ".md", ".markdown", ".json", ".jsonl"), "as text"),
+    ("XML", (".xml",), "as text"),
+    ("Jupyter", (".ipynb",), ""),
+    ("Outlook", (".msg",), ""),
+    ("EPUB", (".epub",), ""),
+    ("ZIP", (".zip",), "each member"),
+    ("Images", (".jpg", ".jpeg", ".png"), "metadata only"),
+)
+# markitdown lists these, but they fail in this image, which lacks the flac tool.
+AUDIO = (".wav", ".mp3", ".m4a", ".mp4")
 
 # No network, no capabilities, no privilege gain, a read-only root, and never a TTY or a mount.
 # --pull never stops Docker from fetching a Docker Hub image of the same name.
@@ -76,8 +98,7 @@ def ensure_image(ref: str) -> None:
         return
     _require_daemon(docker)
     print(
-        f"convert-to-markdown: building the image {ref} (once; takes a few minutes and about"
-        " 1 GB of disk)",
+        f"convert-to-markdown: building the image {ref} (once; {BUILD_COST})",
         file=sys.stderr,
         flush=True,
     )

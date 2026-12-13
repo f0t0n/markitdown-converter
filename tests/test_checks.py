@@ -449,6 +449,15 @@ def test_make_build_and_rebuild_keep_only_the_current_dev_image(
     assert fake_docker.images() == sorted([DEV_IMAGE, *UNTOUCHED])
 
 
+def test_make_help_first_line_points_at_the_command(clone: Path, tmp_path: Path) -> None:
+    result = make_in(clone, tmp_path, "help")
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines()[0] == (
+        "To convert a document, run bin/convert-to-markdown (see bin/convert-to-markdown --help)."
+    )
+
+
 def test_make_build_with_the_image_present_builds_nothing(
     clone: Path, fake_docker: FakeDocker, tmp_path: Path
 ) -> None:

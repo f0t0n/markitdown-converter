@@ -126,11 +126,11 @@ One task per `/agent-skills:build`: a failing test first, then the code, then `r
 **Description:** The Help section in order: usage, description, Formats from `FORMATS` with the suffix line, options, path rules, examples, streams, exit codes from `ExitCode`, the image (both names, cost, version, sandbox, no audio). `make help`'s first line names `bin/convert-to-markdown` (owner commit if the Makefile changes).
 
 **Acceptance criteria:**
-- [ ] `--help` holds every Help section; its exit table matches `ExitCode` and its Formats match `FORMATS` (Success Criterion 9)
-- [ ] `--help` is byte-identical across runs and has no TTY-dependent output
+- [x] `--help` holds every Help section; its exit table matches `ExitCode` and its Formats match `FORMATS` (Success Criterion 9)
+- [x] `--help` is byte-identical across runs and has no TTY-dependent output
 
 **Verification:**
-- [ ] `make test`; `make check`
+- [x] `make test`; `make check`
 
 **Dependencies:** 4, 6
 

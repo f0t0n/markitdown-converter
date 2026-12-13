@@ -550,6 +550,160 @@ def test_help_is_exit_0_on_stdout(capfd: pytest.CaptureFixture[str]) -> None:
     assert out.startswith("usage: convert-to-markdown")
 
 
+# --help (SPEC.md, Help; Success Criterion 9). Its sections are blocks split by blank lines, each
+# opened by its heading.
+
+# The width the hand-wrapped parts of --help are written for.
+HELP_WIDTH = 80
+HELP_HEADINGS = [
+    "usage: convert-to-markdown [-o PATH|-] [-f] [--keep-data-uris] [--rebuild] INPUT",
+    "Convert one document to Markdown with markitdown 0.1.10, run in a sandboxed",
+    "Formats (advice, not a closed list: the exit code is the real answer):",
+    "Options:",
+    "Output path rules, checked in this order before Docker runs:",
+    "Examples:",
+    "Output streams (the same whether a person or an agent runs it):",
+    "Exit codes:",
+    "Image:",
+]
+
+
+def _help(capfd: pytest.CaptureFixture[str]) -> str:
+    assert cli.main(["--help"]) == ExitCode.OK
+    out, err = capfd.readouterr()
+    assert err == ""
+    return out
+
+
+def _section(text: str, heading: str) -> str:
+    """The block of --help that the line `heading` opens, joined into one line of words."""
+    (block,) = [block for block in text.split("\n\n") if block.startswith(heading)]
+    return " ".join(block.split())
+
+
+def test_a_usage_error_is_never_coloured(
+    monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    # Python 3.14's argparse colours usage when stderr is a terminal, or with FORCE_COLOR.
+    monkeypatch.setenv("FORCE_COLOR", "1")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.delenv("PYTHON_COLORS", raising=False)
+
+    assert cli.main(["--bogus"]) == ExitCode.USAGE
+
+    out, err = capfd.readouterr()
+    assert out == ""
+    assert err.startswith(f"{HELP_HEADINGS[0]}\n       convert-to-markdown --prepare\n")
+    assert "\x1b" not in err
+
+
+def test_help_holds_every_section_in_order(capfd: pytest.CaptureFixture[str]) -> None:
+    text = _help(capfd)
+
+    assert [block.splitlines()[0] for block in text.split("\n\n")] == HELP_HEADINGS
+    assert text.endswith("\n")
+    assert not text.endswith("\n\n")
+
+
+def test_help_fits_its_width_in_ascii(capfd: pytest.CaptureFixture[str]) -> None:
+    text = _help(capfd)
+
+    assert text.isascii()
+    assert max(len(line) for line in text.splitlines()) <= HELP_WIDTH
+
+
+def test_help_usage_lists_every_form(capfd: pytest.CaptureFixture[str]) -> None:
+    usage = _help(capfd).split("\n\n")[0]
+
+    assert usage.splitlines() == [
+        "usage: convert-to-markdown [-o PATH|-] [-f] [--keep-data-uris] [--rebuild] INPUT",
+        "       convert-to-markdown --prepare",
+        "       convert-to-markdown --rebuild",
+        "       convert-to-markdown -h | --help",
+    ]
+
+
+def test_help_formats_match_formats(capfd: pytest.CaptureFixture[str]) -> None:
+    block = next(b for b in _help(capfd).split("\n\n") if b.startswith("Formats"))
+    rows = [line.split() for line in block.splitlines() if line.startswith("  ")]
+
+    assert len(rows) == len(docker.FORMATS)
+    for row, (family, extensions, note) in zip(rows, docker.FORMATS, strict=True):
+        assert " ".join(row).startswith(f"{family} {' '.join(extensions)}")
+        assert " ".join(row).endswith(f"({note})" if note else extensions[-1])
+    assert "The suffix decides the converter" in _section(block, "Formats")
+
+
+def test_help_options_name_every_flag(capfd: pytest.CaptureFixture[str]) -> None:
+    options = _section(_help(capfd), "Options:")
+
+    for row in (
+        "INPUT one existing regular file",
+        "-o, --output PATH a file",
+        "-f, --force replace",
+        "--prepare build the image if it is missing",
+        "--rebuild rebuild the image from scratch",
+        "-h, --help show this help",
+    ):
+        assert f" {row}" in options
+    assert " --keep-data-uris (markitdown option) " in options
+
+
+def test_help_path_rules_are_numbered_1_to_9(capfd: pytest.CaptureFixture[str]) -> None:
+    block = next(b for b in _help(capfd).split("\n\n") if b.startswith("Output path rules"))
+    numbers = [line.split(".")[0].strip() for line in block.splitlines()[1:] if line[2] != " "]
+
+    assert numbers == [str(n) for n in range(1, 10)]
+    assert "control character" in _section(block, "Output path rules")
+
+
+def test_help_examples_cover_each_way_to_call_it(capfd: pytest.CaptureFixture[str]) -> None:
+    examples = _section(_help(capfd), "Examples:")
+
+    for call in (
+        "convert-to-markdown report.pdf ",
+        "convert-to-markdown -o notes/ report.pdf ",
+        "convert-to-markdown -o out.md report.docx ",
+        "convert-to-markdown -o - report.pdf ",
+        "convert-to-markdown -f report.pdf ",
+        "convert-to-markdown --keep-data-uris deck.pptx ",
+        "convert-to-markdown --prepare ",
+    ):
+        assert call in examples
+
+
+def test_help_states_the_stream_contract(capfd: pytest.CaptureFixture[str]) -> None:
+    streams = _section(_help(capfd), "Output streams")
+
+    assert "stdout on success, exactly one line: the absolute path written" in streams
+    assert "stderr everything else" in streams
+    assert "convert-to-markdown: error: conversion failed: <message>" in streams
+
+
+def test_help_exit_codes_match_exit_code(capfd: pytest.CaptureFixture[str]) -> None:
+    block = next(b for b in _help(capfd).split("\n\n") if b.startswith("Exit codes:"))
+    codes = [int(line.split()[0]) for line in block.splitlines()[1:] if line[2] != " "]
+    section = _section(block, "Exit codes:")
+
+    assert codes == [int(code) for code in ExitCode]
+    for code in ExitCode:
+        assert f" {int(code)} {code.meaning}" in section
+        assert code.action in section
+
+
+def test_help_image_names_both_contexts_and_the_sandbox(
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    image = _section(_help(capfd), "Image:")
+
+    assert "markitdown-converter:0.1.10 when run from an installation" in image
+    assert f"{DEV_IMAGE} when run from a clone" in image
+    assert "github.com/microsoft/markitdown.git#v0.1.10" in image
+    assert docker.BUILD_COST in image
+    assert " ".join(SANDBOX) in image
+    assert "Audio (.wav .mp3 .m4a .mp4) is not supported" in image
+
+
 def test_ctrl_c_is_exit_130_and_leaves_no_temp_file(
     ready: FakeDocker, work: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -13,6 +13,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - `bin/convert-to-markdown`, the command: it works through a symlink (such as one on `PATH`) and runs on `python3` 3.11 or newer, else through `uv`; with neither it exits 2 and says so.
 - `--prepare` builds the image only if it is missing, then exits (0 when ready): a warm-up before a batch and a health check. `--rebuild` rebuilds it from scratch (`docker build --pull --no-cache`), then converts `INPUT` if given, and removes the image it replaced unless another tag still uses it.
 - `make build` and `make rebuild` run `--prepare` and `--rebuild`, then remove this clone's older dev images; `make clean` removes every dev image (`markitdown-converter-dev`). Images of other repositories, or without the tool's label, are never touched, and an image in use is kept with a warning.
+- `--help` is the full reference: usage, formats, options, the output path rules, examples, the stdout/stderr contract, exit codes and the image. Its text is the same bytes on a terminal or in a pipe, never coloured or wrapped to the window. `make help` starts by pointing at `bin/convert-to-markdown`.
 
 ### Security
 
