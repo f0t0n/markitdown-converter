@@ -10,6 +10,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -105,9 +106,10 @@ def index_archive(home: Path) -> bytes:
     """`git archive` (tar) of the project's index, what a release of it would ship.
 
     The archive is of the index (`git write-tree`), not of HEAD, so under the pre-commit hook it
-    holds the files being committed: these git calls keep the inherited GIT_INDEX_FILE on
-    purpose. They read no git config or attributes from outside the repository (`home` stands
-    in for HOME), which GitHub's source tarball never sees either.
+    holds the files being committed: the inherited GIT_INDEX_FILE names it on purpose. write-tree
+    runs on a private copy, since it locks and rewrites the index it is given: test workers
+    running at once would fail on the shared lock. No git config or attributes from outside the
+    repository are read (`home` stands in for HOME), which GitHub's source tarball never sees.
     """
     env = {
         k: v
@@ -120,16 +122,27 @@ def index_archive(home: Path) -> bytes:
         "GIT_CONFIG_GLOBAL": os.devnull,
         "GIT_ATTR_NOSYSTEM": "1",
     }
-    tree = subprocess.run(
-        [GIT, "write-tree"], cwd=PROJECT, env=env, capture_output=True, text=True, check=True
-    ).stdout.strip()
-    return subprocess.run(
-        [GIT, "archive", "--format=tar", tree],
+    index = subprocess.run(
+        [GIT, "rev-parse", "--git-path", "index"],
         cwd=PROJECT,
         env=env,
         capture_output=True,
+        text=True,
         check=True,
-    ).stdout
+    ).stdout.strip()
+    with tempfile.TemporaryDirectory() as private:
+        env["GIT_INDEX_FILE"] = str(Path(private) / "index")
+        shutil.copyfile(PROJECT / index, env["GIT_INDEX_FILE"])
+        tree = subprocess.run(
+            [GIT, "write-tree"], cwd=PROJECT, env=env, capture_output=True, text=True, check=True
+        ).stdout.strip()
+        return subprocess.run(
+            [GIT, "archive", "--format=tar", tree],
+            cwd=PROJECT,
+            env=env,
+            capture_output=True,
+            check=True,
+        ).stdout
 
 
 @pytest.fixture(scope="session")
