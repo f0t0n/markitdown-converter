@@ -28,7 +28,7 @@ This file is the quality bar for every change. Read it before writing code. **Ne
 | Types | 0 errors, strict | `pyright` (strict, Python 3.11) (`make types`) | edit, commit, CI |
 | Tests | 0 failures | `pytest -n 4 --cov --cov-report=xml:coverage.xml` (`make test`, 4 workers: pytest-xdist) | commit, CI |
 | Coverage | ≥ 90% of changed lines, branch coverage on `lib/` | `diff-cover coverage.xml --compare-branch=HEAD --fail-under=90` (`make cover`) | commit, `/agent-skills:test`, CI |
-| Release | semver `vX.Y.Z` on `main`, clean tree, new tag, a dated non-empty `CHANGELOG.md` section | `make release-check V=X.Y.Z` (also run by `make tag`) | `/agent-skills:ship` |
+| Release | semver `vX.Y.Z` on `main`, clean tree, new tag, a dated non-empty `CHANGELOG.md` section | `make release-check V=X.Y.Z` (also run by `make tag` and `make release`) | `/agent-skills:ship` |
 | Hook duration | ≤ 30 s for the full pre-commit run where agents commit (the sbx Linux VM) | `time git commit` at each checkpoint | checkpoint |
 
 **Why these numbers:**
@@ -45,7 +45,7 @@ This file is the quality bar for every change. Read it before writing code. **Ne
 | BUILD | `/agent-skills:build` (after each edit) | lint and types on the changed files | a few seconds |
 | VERIFY | `/agent-skills:test` | the full test suite plus coverage on changed lines | ≤ 90 s where agents commit |
 | REVIEW | before each task commit | `reviewer` + `auditor` on the diff, then the full pre-commit hook | hook ≤ 30 s where agents commit |
-| SHIP | `/agent-skills:ship` | everything, plus the tests on the macOS host, then `make tag V=X.Y.Z` | no limit |
+| SHIP | `/agent-skills:ship` | everything, plus the tests on the macOS host, then `make tag V=X.Y.Z`; the owner then runs `make release V=X.Y.Z` on the host | no limit |
 
 ## Exceptions
 

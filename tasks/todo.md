@@ -263,10 +263,10 @@ One task per `/agent-skills:build`: a failing test first, then the code, then `r
 **Description:** The four-step idempotent `make release V=X.Y.Z` (gh check, tag via `$(MAKE) tag` or tag-at-HEAD check, `git push --atomic`, `gh release view` / create with notes read first). `make tag` prints "publish on the host: make release V=X.Y.Z". Tests in `test_checks.py` with a bare `origin` and `fake_gh`. AGENTS.md Ship, CONSTRAINTS.md Release and SHIP rows, README Releases.
 
 **Acceptance criteria:**
-- [ ] Refuses with `gh` missing or logged out, off `main`, or a tag not at HEAD; creates, pushes, publishes in order; a re-run after a failing `gh` publishes exactly once; empty notes refused (Success Criterion 13)
+- [x] Refuses with `gh` missing or logged out, off `main`, or a tag not at HEAD; creates, pushes, publishes in order; a re-run after a failing `gh` publishes exactly once; empty notes refused (Success Criterion 13)
 
 **Verification:**
-- [ ] `make test`; `make check`
+- [x] `make test`; `make check`
 
 **Dependencies:** 2, 13
 

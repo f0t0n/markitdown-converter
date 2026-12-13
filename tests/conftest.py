@@ -125,6 +125,11 @@ class FakeGh:
             return []
         return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
 
+    def notes(self, tag: str) -> str | None:
+        """The notes of the Release `release create` made for `tag`, or None."""
+        notes = self.state / "releases" / f"{tag}.notes"
+        return notes.read_text(encoding="utf-8") if notes.exists() else None
+
 
 @pytest.fixture
 def fake_gh(isolated: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeGh:
@@ -139,7 +144,8 @@ def fake_gh(isolated: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     state.mkdir()
     monkeypatch.setenv("FAKE_GH_STATE", str(state))
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
-    monkeypatch.delenv("FAKE_GH_DOWNLOAD", raising=False)
+    for name in ("FAKE_GH_AUTH", "FAKE_GH_CREATE", "FAKE_GH_DOWNLOAD"):
+        monkeypatch.delenv(name, raising=False)
     assert shutil.which("gh") == str(shim)
     return FakeGh(state)
 

@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import GIT, PROJECT, FakeDocker, TempRepo
+from conftest import GIT, PROJECT, FakeDocker, FakeGh, TempRepo
 
 MAKE = shutil.which("make") or "make"
 
@@ -294,6 +294,204 @@ def test_release_check_fails_without_git(temp_repo: TempRepo, tmp_path: Path) ->
     result = make(temp_repo, "release-check", "V=1.0.0", path=tools_path(tmp_path, without="git"))
 
     assert result.returncode != 0
+
+
+# make tag
+
+
+def test_tag_tags_and_points_at_make_release(temp_repo: TempRepo, tmp_path: Path) -> None:
+    commit_changelog(temp_repo)
+
+    result = make(temp_repo, "tag", "V=1.0.0", path=tools_path(tmp_path))
+
+    assert result.returncode == 0, result.stderr
+    assert temp_repo.git("cat-file", "-t", "refs/tags/v1.0.0").strip() == "tag"  # annotated
+    assert "publish on the host: make release V=1.0.0" in result.stdout
+
+
+# make release, against a local bare repo as origin and the fake gh (Success Criterion 13)
+
+CREATE_CALL = [
+    *("release", "create", "v1.0.0"),
+    *("--verify-tag", "--title", "v1.0.0", "--notes-file", "-"),
+]
+
+
+@pytest.fixture
+def releasable(temp_repo: TempRepo, tmp_path: Path) -> TempRepo:
+    """A repo ready to release 1.0.0, whose main is pushed to a local bare origin."""
+    commit_changelog(temp_repo)
+    origin = tmp_path / "origin.git"
+    temp_repo.git("init", "-q", "--bare", "-b", "main", str(origin))
+    temp_repo.git("remote", "add", "origin", str(origin))
+    temp_repo.git("push", "-q", "origin", "main")
+    return temp_repo
+
+
+def release_path(tmp_path: Path, with_gh: bool = True) -> str:
+    """The TOOLS, after the fake gh unless not `with_gh`."""
+    folders = [tools_path(tmp_path)]
+    if with_gh:
+        gh = shutil.which("gh")
+        assert gh is not None
+        folders.insert(0, str(Path(gh).parent))
+    return os.pathsep.join(folders)
+
+
+def origin_refs(repo: TempRepo) -> dict[str, str]:
+    """origin's refs, name to object, as ls-remote lists them (without the peeled `^{}` lines)."""
+    lines = repo.git("ls-remote", "origin").splitlines()
+    pairs = (line.split("\t") for line in lines)
+    return {name: obj for obj, name in pairs if not name.endswith("^{}")}
+
+
+def test_release_tags_pushes_and_publishes(
+    releasable: TempRepo, fake_gh: FakeGh, tmp_path: Path
+) -> None:
+    path = release_path(tmp_path)
+
+    result = make(releasable, "release", "V=1.0.0", path=path)
+
+    assert result.returncode == 0, result.stderr
+    assert releasable.git("cat-file", "-t", "refs/tags/v1.0.0").strip() == "tag"
+    refs = origin_refs(releasable)
+    assert refs["refs/heads/main"] == head(releasable).strip()
+    assert refs["refs/tags/v1.0.0"] == releasable.git("rev-parse", "refs/tags/v1.0.0").strip()
+    # The fake's --verify-tag refuses a tag that isn't on origin: the push came first.
+    assert fake_gh.calls() == [["auth", "status"], ["release", "view", "v1.0.0"], CREATE_CALL]
+    notes = make(releasable, "-s", "release-notes", "V=1.0.0", path=path).stdout
+    assert "- The first release." in notes
+    assert fake_gh.notes("v1.0.0") == notes.rstrip("\n") + "\n"
+
+
+@pytest.mark.parametrize("gh", ["missing", "logged out"])
+def test_release_refuses_without_a_usable_gh_and_changes_nothing(
+    releasable: TempRepo,
+    fake_gh: FakeGh,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    gh: str,
+) -> None:
+    monkeypatch.setenv("FAKE_GH_AUTH", "out")
+    path = release_path(tmp_path, with_gh=gh != "missing")
+
+    result = make(releasable, "release", "V=1.0.0", path=path)
+
+    assert result.returncode != 0
+    assert "release: run on the macOS host with gh logged in" in result.stderr
+    assert releasable.git("tag", "--list") == ""
+    assert "refs/tags/v1.0.0" not in origin_refs(releasable)
+    assert fake_gh.calls() == ([] if gh == "missing" else [["auth", "status"]])
+
+
+def test_release_refuses_a_version_that_is_not_semver_before_calling_gh(
+    releasable: TempRepo, fake_gh: FakeGh, tmp_path: Path
+) -> None:
+    result = make(releasable, "release", "V=v1.0.0", path=release_path(tmp_path))
+
+    assert result.returncode != 0
+    assert "release: set V=X.Y.Z, a semver version without the v" in result.stderr
+    assert fake_gh.calls() == []
+
+
+@pytest.mark.parametrize("tagged", [False, True])
+def test_release_refuses_a_branch_other_than_main(
+    releasable: TempRepo, fake_gh: FakeGh, tmp_path: Path, tagged: bool
+) -> None:
+    if tagged:
+        releasable.git("tag", "-a", "v1.0.0", "-m", "v1.0.0")
+    releasable.git("switch", "-q", "-c", "feature")
+
+    result = make(releasable, "release", "V=1.0.0", path=release_path(tmp_path))
+
+    assert result.returncode != 0
+    assert "releases are tagged on main" in result.stderr
+    assert "refs/tags/v1.0.0" not in origin_refs(releasable)
+    assert fake_gh.calls() == [["auth", "status"]]
+
+
+def test_release_with_the_tag_present_refuses_a_dirty_tree(
+    releasable: TempRepo, fake_gh: FakeGh, tmp_path: Path
+) -> None:
+    releasable.git("tag", "-a", "v1.0.0", "-m", "v1.0.0")
+    (releasable.path / "stray.txt").write_text("not committed\n")
+
+    result = make(releasable, "release", "V=1.0.0", path=release_path(tmp_path))
+
+    assert result.returncode != 0
+    assert "release: the working tree is not clean" in result.stderr
+    assert "refs/tags/v1.0.0" not in origin_refs(releasable)
+    assert fake_gh.calls() == [["auth", "status"]]
+
+
+def test_release_refuses_a_tag_not_at_head_and_names_the_fix(
+    releasable: TempRepo, fake_gh: FakeGh, tmp_path: Path
+) -> None:
+    releasable.git("tag", "-a", "v1.0.0", "-m", "v1.0.0")
+    (releasable.path / "later.txt").write_text("a later commit\n")
+    releasable.git("add", "later.txt")
+    releasable.git("commit", "-q", "-m", "later")
+
+    result = make(releasable, "release", "V=1.0.0", path=release_path(tmp_path))
+
+    assert result.returncode != 0
+    assert "release: tag v1.0.0 is not at HEAD" in result.stderr
+    assert "git tag -d v1.0.0" in result.stderr
+    assert set(origin_refs(releasable)) == {"HEAD", "refs/heads/main"}
+    assert fake_gh.calls() == [["auth", "status"]]
+
+
+def test_release_pushes_main_and_the_tag_together_or_neither(
+    releasable: TempRepo, fake_gh: FakeGh, tmp_path: Path
+) -> None:
+    other = TempRepo(tmp_path / "other", releasable.empty_config)
+    releasable.git("clone", "-q", str(tmp_path / "origin.git"), str(other.path))
+    other.git("config", "user.name", "Test")
+    other.git("config", "user.email", "test@example.invalid")
+    other.git("commit", "-q", "--allow-empty", "-m", "pushed from elsewhere")
+    other.git("push", "-q", "origin", "main")
+
+    result = make(releasable, "release", "V=1.0.0", path=release_path(tmp_path))
+
+    assert result.returncode != 0
+    assert origin_refs(releasable)["refs/heads/main"] == head(other).strip()
+    assert "refs/tags/v1.0.0" not in origin_refs(releasable)
+    assert fake_gh.calls() == [["auth", "status"]]
+
+
+def test_release_rerun_after_a_failing_gh_publishes_exactly_once(
+    releasable: TempRepo, fake_gh: FakeGh, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = release_path(tmp_path)
+    monkeypatch.setenv("FAKE_GH_CREATE", "fail")
+    failed = make(releasable, "release", "V=1.0.0", path=path)
+    assert failed.returncode != 0
+    assert "refs/tags/v1.0.0" in origin_refs(releasable)
+    assert fake_gh.notes("v1.0.0") is None
+    monkeypatch.delenv("FAKE_GH_CREATE")
+
+    rerun = make(releasable, "release", "V=1.0.0", path=path)
+    done = make(releasable, "release", "V=1.0.0", path=path)
+
+    assert rerun.returncode == 0, rerun.stderr
+    assert done.returncode == 0, done.stderr
+    assert "release: v1.0.0 is already published" in done.stdout
+    assert fake_gh.notes("v1.0.0") is not None
+    # The failed run, the run that published, then one that found the Release and stopped.
+    run = [["auth", "status"], ["release", "view", "v1.0.0"]]
+    assert fake_gh.calls() == [*run, CREATE_CALL, *run, CREATE_CALL, *run]
+
+
+def test_release_refuses_empty_notes(releasable: TempRepo, fake_gh: FakeGh, tmp_path: Path) -> None:
+    commit_changelog(releasable, DATED_CHANGELOG.replace("- The first release.\n", ""))
+    releasable.git("tag", "-a", "v1.0.0", "-m", "v1.0.0")
+
+    result = make(releasable, "release", "V=1.0.0", path=release_path(tmp_path))
+
+    assert result.returncode != 0
+    assert "release: the CHANGELOG.md section for 1.0.0 has no entries" in result.stderr
+    assert "refs/tags/v1.0.0" not in origin_refs(releasable)  # refused before the push
+    assert fake_gh.calls() == [["auth", "status"]]
 
 
 # The pre-commit hook
@@ -588,3 +786,16 @@ def test_make_e2e_fails_when_a_check_fails(
     assert result.returncode == MAKE_FAILED
     assert f"e2e: error: {error}" in result.stderr
     assert E2E_PASSED not in result.stdout
+
+
+def test_release_pushes_only_main_and_its_tag_even_with_push_follow_tags(
+    releasable: TempRepo, fake_gh: FakeGh, tmp_path: Path
+) -> None:
+    releasable.git("config", "push.followTags", "true")
+    releasable.git("tag", "-a", "v0.9.0", "-m", "an unpushed tag on main")
+
+    result = make(releasable, "release", "V=1.0.0", path=release_path(tmp_path))
+
+    assert result.returncode == 0, result.stderr
+    assert set(origin_refs(releasable)) == {"HEAD", "refs/heads/main", "refs/tags/v1.0.0"}
+    assert fake_gh.notes("v1.0.0") is not None

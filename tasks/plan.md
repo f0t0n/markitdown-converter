@@ -110,7 +110,7 @@ Details, acceptance criteria and verification per task: `tasks/todo.md`.
 - [x] Review with the owner
 
 ### Phase 4: Release
-- [ ] Task 14: `make release` (owner commit)
+- [x] Task 14: `make release` (owner commit)
 - [ ] Task 15: AGENTS.md, CONSTRAINTS.md and changelog sweep; `claims-checker`
 
 ### Checkpoint D: Complete (ship v0.1.0)

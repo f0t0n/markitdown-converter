@@ -75,9 +75,12 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) and a
 ```sh
 make version                       # the nearest release tag behind HEAD
 make release-check V=X.Y.Z         # ready to tag? semver, main, clean tree, newer version, changelog section
-make tag V=X.Y.Z                   # tag locally and print the push and GitHub Release commands
+make tag V=X.Y.Z                   # tag locally and print the command that publishes it
 make -s release-notes V=X.Y.Z      # the version's changelog section, used as the Release notes
+make release V=X.Y.Z               # on the macOS host: tag if missing, push main and the tag, create the GitHub Release
 ```
+
+`make release` needs [`gh`](https://cli.github.com/) logged in (`gh auth login`). It pushes `main` and the tag together or neither, reads the notes before calling `gh` and refuses empty ones, and checks each step before doing it, so after a failure, running it again finishes the job.
 
 ## License
 
