@@ -168,11 +168,11 @@ One task per `/agent-skills:build`: a failing test first, then the code, then `r
 **Description:** `.gitattributes` marking everything but `bin/`, `lib/`, `install`, `uninstall`, `README.md`, `LICENSE`, `CHANGELOG.md` as `export-ignore`. `tests/test_archive.py`: the exact top-level set of `git archive $(git write-tree)`, no `INSTALLED`, the repo root resolves to the dev repository. `install` and `uninstall` arrive in Tasks 10–11, so here the test asserts the archive holds nothing outside the release set and every dev path is excluded; Task 11 tightens it to the exact set.
 
 **Acceptance criteria:**
-- [ ] The archive holds nothing outside the release set (`tests`, `Makefile`, `SPEC.md`, `tasks`, `routewise`, `.claude`, … all excluded)
-- [ ] The owner commits `.gitattributes` alone with the handed-over command
+- [x] The archive holds nothing outside the release set (`tests`, `Makefile`, `SPEC.md`, `tasks`, `routewise`, `.claude`, … all excluded)
+- [x] The owner commits `.gitattributes` alone with the handed-over command
 
 **Verification:**
-- [ ] `make test`; `make check`
+- [x] `make test`; `make check`
 
 **Dependencies:** 1
 

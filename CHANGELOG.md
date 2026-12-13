@@ -15,6 +15,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - `make build` and `make rebuild` run `--prepare` and `--rebuild`, then remove this clone's older dev images; `make clean` removes every dev image (`markitdown-converter-dev`). Images of other repositories, or without the tool's label, are never touched, and an image in use is kept with a warning.
 - `--help` is the full reference: usage, formats, options, the output path rules, examples, the stdout/stderr contract, exit codes and the image. Its text is the same bytes on a terminal or in a pipe, never coloured or wrapped to the window. `make help` starts by pointing at `bin/convert-to-markdown`.
 - `make e2e`, the end-to-end run on the macOS host against real Docker: it removes every dev image, then checks that the first conversion builds the image once and the second builds nothing, that a fixture of each listed format converts with the sandbox on, that random bytes and audio fail with one error message and no `.md`, and that regular images are untouched. Where Docker isn't reachable it refuses before changing anything.
+- A release's source archive (`git archive` of the tag, and GitHub's source tarball) holds only what the tool runs from: `bin/`, `lib/`, `install`, `uninstall`, `README.md`, `LICENSE` and `CHANGELOG.md`. Tests, specs, plans and dev tooling stay in the repository.
 
 ### Security
 
