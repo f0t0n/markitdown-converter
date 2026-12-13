@@ -292,7 +292,7 @@ One task per `/agent-skills:build`: a failing test first, then the code, then `r
 **Estimated scope:** S
 
 ### Checkpoint D: Complete (ship v0.1.0)
-- [ ] `/agent-skills:ship`: the suite on the host and `make e2e`; then the release commit folds the spec (SPEC.md Status: implemented) and dates CHANGELOG `[0.1.0]` with a fresh `[Unreleased]`; then `make tag V=0.1.0` in the VM; owner runs `make release V=0.1.0` on the host
-- [ ] Owner runs the real one-liner, then `convert-to-markdown fixture.pdf` from another folder, sees `markitdown-converter:0.1.10` (Success Criterion 18), then `make uninstall`
-- [ ] All Success Criteria 1–18 met
-- [ ] The commit recording the owner's approval `git mv`s `tasks/plan.md` and `tasks/todo.md` into `tasks/done/v0.1.0/`
+- [x] `/agent-skills:ship`: the suite on the host and `make e2e`; then the release commit folds the spec (SPEC.md Status: implemented) and dates CHANGELOG `[0.1.0]` with a fresh `[Unreleased]`; then `make tag V=0.1.0` in the VM; owner runs `make release V=0.1.0` on the host: no Critical or Required findings; 281 tests and `make e2e` passed on the host at 7e526cf (release commit); v0.1.0 published (2026-12-13)
+- [x] Owner runs the real one-liner, then `convert-to-markdown fixture.pdf` from another folder, sees `markitdown-converter:0.1.10` (Success Criterion 18), then `make uninstall`: done for the one-liner and for `make install`, each building the image; Success Criterion 16 held after each install and uninstall (2026-12-13)
+- [x] All Success Criteria 1–18 met
+- [x] The commit recording the owner's approval `git mv`s `tasks/plan.md` and `tasks/todo.md` into `tasks/done/v0.1.0/`

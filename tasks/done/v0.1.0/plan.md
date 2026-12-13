@@ -114,9 +114,9 @@ Details, acceptance criteria and verification per task: `tasks/todo.md`.
 - [x] Task 15: AGENTS.md, CONSTRAINTS.md and changelog sweep; `claims-checker`
 
 ### Checkpoint D: Complete (ship v0.1.0)
-- [ ] `/agent-skills:ship`: host test run, `make e2e`, `make tag V=0.1.0`; owner runs `make release V=0.1.0`
-- [ ] Owner runs the real one-liner, then `convert-to-markdown fixture.pdf` from another folder (Success Criterion 18), then `make uninstall`
-- [ ] Every Success Criterion 1–18 met; the spec fold and dated `[0.1.0]` changelog land before `make tag`; the commit recording the owner's approval `git mv`s `tasks/plan.md` and `tasks/todo.md` into `tasks/done/v0.1.0/`
+- [x] `/agent-skills:ship`: host test run, `make e2e`, `make tag V=0.1.0`; owner runs `make release V=0.1.0`: no Critical or Required findings; 281 tests and `make e2e` passed on the host at 7e526cf; v0.1.0 published (2026-12-13)
+- [x] Owner runs the real one-liner, then `convert-to-markdown fixture.pdf` from another folder (Success Criterion 18), then `make uninstall`: the one-liner and `make install` each built `markitdown-converter:0.1.10` and converted from another folder; each uninstall left no regular image, dev image untouched (2026-12-13). The first run reused an unlabelled image from `tmp/prove-docker.sh` (backlog B5)
+- [x] Every Success Criterion 1–18 met; the spec fold and dated `[0.1.0]` changelog land before `make tag`; the commit recording the owner's approval `git mv`s `tasks/plan.md` and `tasks/todo.md` into `tasks/done/v0.1.0/`
 
 ## Risks and Mitigations
 
