@@ -88,14 +88,14 @@ Details, acceptance criteria and verification per task: `tasks/todo.md`.
 - [x] Task 3: Output path rules (`lib/paths.py`)
 - [x] Task 4: Convert a file through Docker (`lib/docker.py`, `lib/cli.py`, `tests/fake_docker`)
 - [x] Task 5: Entry script and Python lookup (`bin/convert-to-markdown`, `lib/run-python`) (no owner commit: `make shell` already covers both)
-- [ ] Task 6: Image lifecycle: `--prepare`, `--rebuild`, `lib/images.py`, `make build`/`rebuild`/`clean` (owner commit)
-- [ ] Task 7: Full `--help`
-- [ ] Task 8: End-to-end on the host (`tests/e2e/`, `make e2e`) (owner commit)
+- [x] Task 6: Image lifecycle: `--prepare`, `--rebuild`, `lib/images.py`, `make build`/`rebuild`/`clean` (owner commit)
+- [x] Task 7: Full `--help`
+- [x] Task 8: End-to-end on the host (`tests/e2e/`, `make e2e`) (owner commit)
 
 ### Checkpoint B: The command works
-- [ ] All tests pass in the VM; owner runs `make e2e` on the host and it passes
-- [ ] Success Criteria 1–11, 14 hold
-- [ ] Review with the owner
+- [x] All tests pass in the VM; owner runs `make e2e` on the host and it passes
+- [x] Success Criteria 1–11, 14 hold
+- [x] Review with the owner
 
 ### Phase 3: Distribution
 - [ ] Task 9: What a release ships (`.gitattributes`, `test_archive.py`) (owner commit)

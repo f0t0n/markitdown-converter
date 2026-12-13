@@ -144,11 +144,11 @@ One task per `/agent-skills:build`: a failing test first, then the code, then `r
 
 **Acceptance criteria:**
 - [x] `make e2e` refuses to run where Docker isn't reachable, with a clear message (VM)
-- [ ] Owner's host run passes (Success Criteria 1, 11)
+- [x] Owner's host run passes (Success Criteria 1, 11): `e2e: passed`, 2026-12-13, with no regular image on the host (`regular images unchanged (0)`)
 
 **Verification:**
 - [x] `make check` in the VM (the e2e also runs whole against the fake docker in `test_checks.py`)
-- [ ] Owner runs `make e2e` on the host, output read from `tmp/output.txt`
+- [x] Owner runs `make e2e` on the host, output read from `tmp/output.txt`
 
 **Dependencies:** 6, 7
 
@@ -157,9 +157,9 @@ One task per `/agent-skills:build`: a failing test first, then the code, then `r
 **Estimated scope:** M
 
 ### Checkpoint B: The command works
-- [ ] All tests pass; hook ≤ 30 s; owner's `make e2e` passes on the host
-- [ ] Success Criteria 1–11 and 14 hold
-- [ ] Review with the owner
+- [x] All tests pass; hook ≤ 30 s; owner's `make e2e` passes on the host: 184 tests, hook 14.8 s (2026-12-13)
+- [x] Success Criteria 1–11 and 14 hold
+- [x] Review with the owner
 
 ## Phase 3: Distribution
 
