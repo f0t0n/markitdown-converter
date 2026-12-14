@@ -93,7 +93,9 @@ Review: `code-reviewer`, `security-auditor` approved; `claims-checker` 8 of 9 cl
 **Estimated scope:** S
 
 ### Checkpoint H: Complete
-- [ ] `make check` passes through the hook in the VM within 30 s (`time git commit` on Task 22's commit) (Success Criterion 3)
-- [ ] All Success Criteria 1–8 of SPEC-replace-refs.md are met
-- [ ] Review with the owner. The commit that records the owner's approval `git mv`s `tasks/plan.md` and `tasks/todo.md` into `tasks/done/replace-refs/`
-- [ ] After that commit, `git diff --stat aba94d8..HEAD -- . ':!logs'` lists only the files in Success Criterion 6
+- [x] `make check` passes through the hook in the VM within 30 s (`time git commit` on Task 22's commit) (Success Criterion 3)
+- [x] All Success Criteria 1–8 of SPEC-replace-refs.md are met
+- [x] Review with the owner. The commit that records the owner's approval `git mv`s `tasks/plan.md` and `tasks/todo.md` into `tasks/done/replace-refs/`
+- [x] After that commit, `git diff --stat aba94d8..HEAD -- . ':!logs'` lists only the files in Success Criterion 6
+
+Evidence (2026-12-14): the hook ran `make check` in 7.8 s (`e8b6f78`) and 11.6 s (`53ec4f5`). `git diff --stat aba94d8..53ec4f5 -- . ':!logs'` lists `CONSTRAINTS.md`, `Makefile`, `SPEC-replace-refs.md`, `SPEC.md`, `tasks/backlog.md`, `tasks/plan.md`, `tasks/todo.md`, `tests/test_checks.py`; this commit moves the plan and todo to `tasks/done/replace-refs/`. The hook, `pyproject.toml`, `uv.lock` and `.gitattributes` are unchanged. No unrelated owner commit in the range. The owner approved Checkpoint H on 2026-12-14.
