@@ -1,6 +1,6 @@
 # Spec Delta: the checks ignore git's replace refs (backlog B7)
 
-Status: approved by the owner 2026-12-14. Proposed 2026-12-14, reviewed by `software-architect` the same day; its one Required finding (measure diff drivers) and three Optional ones are folded in. A change to how this repo is developed: it ships no release and adds no `CHANGELOG.md` line. Size M (`tasks/backlog.md`): one task across the `Makefile` (an owner commit, a check's own file), `tests/test_checks.py`, `CONSTRAINTS.md`, `SPEC.md` and the backlog.
+Status: implemented 2026-12-14. Approved by the owner 2026-12-14. Proposed 2026-12-14, reviewed by `software-architect` the same day; its one Required finding (measure diff drivers) and three Optional ones are folded in. A change to how this repo is developed: it ships no release and adds no `CHANGELOG.md` line. Size M (`tasks/backlog.md`): one task across the `Makefile` (an owner commit, a check's own file), `tests/test_checks.py`, `CONSTRAINTS.md`, `SPEC.md` and the backlog.
 
 ## Objective
 

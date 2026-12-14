@@ -75,14 +75,16 @@ Review: `code-reviewer` approved (two nits; the `binaries` comment reworded, its
 - `SPEC-replace-refs.md`'s `Status:` becomes `implemented`.
 
 **Acceptance criteria:**
-- [ ] `SPEC.md` and `CONSTRAINTS.md` read as in New Behavior 5 (Success Criterion 5)
-- [ ] `git grep -n 'B7' -- SPEC.md AGENTS.md README.md CONSTRAINTS.md tasks/backlog.md` finds nothing, and row B8 is unchanged (Success Criterion 5)
-- [ ] `SPEC-replace-refs.md` `Status:` reads `implemented`
+- [x] `SPEC.md` and `CONSTRAINTS.md` read as in New Behavior 5 (Success Criterion 5)
+- [x] `git grep -n 'B7' -- SPEC.md AGENTS.md README.md CONSTRAINTS.md tasks/backlog.md` finds nothing, and row B8 is unchanged (Success Criterion 5)
+- [x] `SPEC-replace-refs.md` `Status:` reads `implemented`
 
 **Verification:**
-- [ ] `make check`; the grep above
-- [ ] `code-reviewer` and `security-auditor` report no Critical or Required finding (Success Criterion 7)
-- [ ] `claims-checker` checks the `SPEC.md` and `CONSTRAINTS.md` changes against `Makefile` and `tests/test_checks.py`
+- [x] `make check`; the grep above
+- [x] `code-reviewer` and `security-auditor` report no Critical or Required finding (Success Criterion 7)
+- [x] `claims-checker` checks the `SPEC.md` and `CONSTRAINTS.md` changes against `Makefile` and `tests/test_checks.py`
+
+Review: `code-reviewer`, `security-auditor` approved; `claims-checker` 8 of 9 claims supported. All three flagged one sentence ("Each case first asserts…" also read as covering the `binaries` test); it now says "Each `make secrets` case". Dropped: `claims-checker`'s Optional "(not measured)" on grafts; git documents that grafts change only a commit's parents.
 
 **Dependencies:** 21
 

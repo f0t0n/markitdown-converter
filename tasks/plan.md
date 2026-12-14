@@ -32,7 +32,7 @@ Details, acceptance criteria and verification are in `tasks/todo.md`.
 - [x] Task 21: one export, and the checks ignore replace refs (owner commit)
 
 ### Phase 2: The docs
-- [ ] Task 22: Fold the spec into `SPEC.md` and close backlog B7
+- [x] Task 22: Fold the spec into `SPEC.md` and close backlog B7
 
 ### Checkpoint H: Complete
 - [ ] All Success Criteria 1–8 of SPEC-replace-refs.md are met, the owner approves, and the plan and todo move to `tasks/done/replace-refs/`
