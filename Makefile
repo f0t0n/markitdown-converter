@@ -142,6 +142,10 @@ binaries: ## Staged binary diffs, whose text gitleaks never sees, and staged blo
 # any of them could switch the scan off, so only its default rules count. The test on disk is what
 # gitleaks opens (on macOS .GITLEAKSIGNORE opens as .gitleaksignore); git's icase match adds a
 # tracked one deleted from disk. GITLEAKS_CONFIG(_TOML) would replace the rules too.
+# Global and system git config can rewrite the diff gitleaks reads (a textconv driver, color), so
+# the scan reads neither; the repository's own config is trusted, like the hook. gitleaks passes
+# when its git call fails, so a guard first reads the index under the scan's config, and refuses a
+# path that config shows as binary (it can pick other attribute files than make binaries does).
 secrets: ## gitleaks on staged changes, default rules only (staged)
 	@found=$$(git ls-files --cached --others -- ':(icase).gitleaks.toml' ':(icase).gitleaksignore') && \
 	for name in .gitleaks.toml .gitleaksignore; do \
@@ -149,7 +153,13 @@ secrets: ## gitleaks on staged changes, default rules only (staged)
 	done; \
 	[ -z "$$found" ] || { \
 	  echo "secrets: $$found would change or skip gitleaks' rules: remove them (changing the rules is an owner decision, CONSTRAINTS.md)" >&2; exit 1; }
-	env -u GITLEAKS_CONFIG -u GITLEAKS_CONFIG_TOML gitleaks git --pre-commit --staged --redact --no-banner --ignore-gitleaks-allow
+	@staged=$$(GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git diff --cached --numstat) || { \
+	  echo "secrets: git cannot read the staged changes without global config, so gitleaks would scan nothing" >&2; exit 1; }; \
+	binary=$$(printf '%s\n' "$$staged" | awk -F '\t' '$$1 == "-" { print $$3 }'); \
+	[ -z "$$binary" ] || { \
+	  printf '%s\n' "$$binary" >&2; \
+	  echo "secrets: without global config git shows these as binary, so gitleaks can't read them" >&2; exit 1; }
+	env -u GITLEAKS_CONFIG -u GITLEAKS_CONFIG_TOML GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 gitleaks git --pre-commit --staged --redact --no-banner --ignore-gitleaks-allow
 
 # --norc: a .shellcheckrc in a parent folder or HOME could disable rules, so only the defaults count.
 # Every tracked file whose first line is a /bin/sh shebang, outside the vendored tools (CONSTRAINTS.md,
