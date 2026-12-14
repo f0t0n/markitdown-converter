@@ -22,6 +22,7 @@ import pytest
 import docker
 import install
 from conftest import PROJECT, FakeDocker, FakeGh, TempRepo
+from fake_docker import load_images, save_images
 
 VERSION = docker.MARKITDOWN_VERSION
 REGULAR = f"{docker.REPOSITORY}:{VERSION}"
@@ -449,6 +450,28 @@ def test_a_failed_build_keeps_the_old_installation_and_its_image(
     assert fake_docker.images() == [REGULAR]
     assert fake_docker.calls_of("image")[-1][:2] == ["image", "inspect"]
     assert "convert-to-markdown install: error:" in capsys.readouterr().err
+
+
+def test_a_foreign_image_at_the_tag_fails_keeping_the_old_installation(
+    reinstall: install.Paths, fake_docker: FakeDocker, capfd: pytest.CaptureFixture[str]
+) -> None:
+    # Someone tags another image as the regular one after the install (`docker tag`).
+    images = load_images(fake_docker.state)
+    for image in images:
+        image["tags"] = [tag for tag in image["tags"] if tag != REGULAR]
+    save_images(fake_docker.state, images)
+    foreign = fake_docker.add_image(REGULAR, image_id="sha256:foreign", labeled=False)
+    before = snapshot(reinstall.dest.parent, skip=reinstall.new)
+    builds = fake_docker.calls_of("build")
+
+    assert run_install() == install.FAILED
+
+    assert not reinstall.new.exists()
+    assert snapshot(reinstall.dest.parent) == before
+    assert fake_docker.calls_of("build") == builds
+    assert fake_docker.images() == [REGULAR]
+    assert foreign in fake_docker.image_ids()
+    assert f"then clear the tag with: docker image rm {REGULAR}" in capfd.readouterr().err
 
 
 def test_ctrl_c_during_the_build_exits_130_keeping_the_old_installation(

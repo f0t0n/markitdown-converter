@@ -56,8 +56,10 @@ class ExitCode(IntEnum):
     )
     IMAGE_FAILED = (
         5,
-        "image build failed, or the image is unusable",
-        "check the network, then --rebuild",
+        "image build failed, the image is unusable, or its tag holds an image this tool didn't"
+        " build",
+        "check the network, then --rebuild; for an image this tool didn't build, the docker"
+        " image rm its message gives",
     )
     INTERRUPTED = 130, "interrupted (Ctrl-C)"
 

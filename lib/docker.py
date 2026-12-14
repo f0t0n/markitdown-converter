@@ -6,16 +6,20 @@ Failures are exceptions whose message says what is wrong and what to do; the CLI
 `convert-to-markdown: error:` prefix and maps each one to its exit code.
 """
 
+import json
 import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import BinaryIO
+from typing import BinaryIO, cast
 
 MARKITDOWN_VERSION = "0.1.10"
 REPOSITORY = "markitdown-converter"
 DEV_REPOSITORY = "markitdown-converter-dev"
 LABEL = "io.github.f0t0n.markitdown-converter=1"
+LABEL_KEY, LABEL_VALUE = LABEL.split("=", 1)
+# An image's ID and config in one call, so the ID belongs to the config whose labels were read.
+OWNERSHIP = "{{.Id}} {{json .Config}}"
 SOURCE = f"https://github.com/microsoft/markitdown.git#v{MARKITDOWN_VERSION}"
 LS_FORMAT = "{{.Repository}}:{{.Tag}}"
 BUILD_COST = "takes a few minutes and about 1 GB of disk"
@@ -91,10 +95,24 @@ def image(root: Path) -> str:
     return f"{repository(root)}:{MARKITDOWN_VERSION}"
 
 
+def carries_label(config: str) -> bool:
+    """Whether an image's `{{json .Config}}` holds LABEL; anything unexpected counts as no."""
+    try:
+        parsed: object = json.loads(config)
+    except ValueError:
+        return False
+    if not isinstance(parsed, dict):
+        return False
+    labels = cast("dict[str, object]", parsed).get("Labels")
+    if not isinstance(labels, dict):
+        return False
+    return cast("dict[str, object]", labels).get(LABEL_KEY) == LABEL_VALUE
+
+
 def ensure_image(ref: str) -> None:
     """Build the image if it is missing; its build output goes to stderr, never stdout."""
     docker = _docker()
-    if _quiet(docker, "image", "inspect", ref):
+    if _own_image(docker, ref) is not None:
         return
     _require_daemon(docker)
     print(
@@ -187,6 +205,22 @@ def _build(docker: str, ref: str, *flags: str) -> None:
         raise ImageFailedError(
             f"building the image {ref} failed (its output is above); check the network, then re-run"
         )
+
+
+def _own_image(docker: str, ref: str) -> str | None:
+    """The ID of the image at `ref`, or None when there is none. An image without LABEL is not
+    this tool's to use or replace: ImageFailedError, with how to clear the tag."""
+    found = _inspect(docker, OWNERSHIP, ref)
+    if found is None:
+        return None
+    image_id, _, config = found.partition(" ")
+    if not carries_label(config):
+        raise ImageFailedError(
+            f"the image {ref} was not built by this tool (it lacks the label {LABEL}); to keep it,"
+            f" first run: docker tag {ref} <name>; then clear the tag with: docker image rm {ref},"
+            " and re-run"
+        )
+    return image_id
 
 
 def _inspect(docker: str, fmt: str, target: str) -> str | None:

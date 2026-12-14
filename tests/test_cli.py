@@ -820,6 +820,86 @@ def test_prepare_with_input_or_rebuild_and_no_input_at_all_are_exit_2(
     assert ready.calls() == []
 
 
+# An image at the tag without the tool's label is never used (SPEC-v0.1.1.md, backlog B5).
+
+FOREIGN_ERROR = (
+    f"convert-to-markdown: error: the image {DEV_IMAGE} was not built by this tool (it lacks the"
+    " label io.github.f0t0n.markitdown-converter=1); to keep it, first run:"
+    f" docker tag {DEV_IMAGE} <name>; then clear the tag with: docker image rm {DEV_IMAGE},"
+    " and re-run\n"
+)
+
+
+@pytest.mark.parametrize("argv", [["report.pdf"], ["--prepare"]])
+def test_a_foreign_image_at_the_tag_is_exit_5_and_never_run_or_replaced(
+    fake_docker: FakeDocker, work: Path, capfd: pytest.CaptureFixture[str], argv: list[str]
+) -> None:
+    foreign = fake_docker.add_image(DEV_IMAGE, labeled=False)
+    _input(work)
+
+    code = cli.main(argv)
+
+    err = _assert_failed(code, ExitCode.IMAGE_FAILED, work, {"report.pdf"}, capfd)
+    assert err == FOREIGN_ERROR
+    assert fake_docker.calls_of("build") == []
+    assert fake_docker.calls_of("run") == []
+    assert fake_docker.images() == [DEV_IMAGE]
+    assert fake_docker.image_ids() == [foreign]
+
+
+def test_the_tools_own_image_is_inspected_for_its_id_and_config(
+    ready: FakeDocker, work: Path
+) -> None:
+    _input(work)
+
+    assert cli.main(["report.pdf"]) == ExitCode.OK
+
+    inspect = ["image", "inspect", "--format", "{{.Id}} {{json .Config}}", DEV_IMAGE]
+    assert ready.calls()[0] == inspect
+    assert [call[0] for call in ready.calls()] == ["image", "run"]
+
+
+def test_the_fakes_missing_inspect_still_makes_prepare_build(
+    ready: FakeDocker, work: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAKE_DOCKER_INSPECT", "missing")
+
+    assert cli.main(["--prepare"]) == ExitCode.OK
+
+    assert len(ready.calls_of("build")) == 1
+
+
+LABELS = '{"Labels":{"io.github.f0t0n.markitdown-converter":"1","other":"x"}}'
+
+
+@pytest.mark.parametrize(
+    ("config", "ours"),
+    [
+        (LABELS, True),
+        ('{"Labels":{"io.github.f0t0n.markitdown-converter":"1"}}', True),
+        ("null", False),
+        ("{}", False),
+        ('{"Labels":null}', False),
+        ('{"Labels":{}}', False),
+        ('{"Labels":{"io.github.f0t0n.other":"1"}}', False),
+        ('{"Labels":{"io.github.f0t0n.markitdown-converter":"0"}}', False),
+        ('{"Labels":{"io.github.f0t0n.markitdown-converter":"true"}}', False),
+        ('{"Labels":{"io.github.f0t0n.markitdown-converter":1}}', False),
+        ('{"Labels":["io.github.f0t0n.markitdown-converter=1"]}', False),
+        ('["io.github.f0t0n.markitdown-converter=1"]', False),
+        ("", False),
+        ("{not json", False),
+    ],
+)
+def test_carries_label_only_for_the_labels_exact_key_and_value(config: str, ours: bool) -> None:
+    assert docker.carries_label(config) is ours
+
+
+def test_exit_5_names_a_foreign_image_and_its_remedy() -> None:
+    assert "an image this tool didn't build" in ExitCode.IMAGE_FAILED.meaning
+    assert "docker image rm" in ExitCode.IMAGE_FAILED.action
+
+
 # --rebuild: from scratch, then the replaced image goes if nothing else holds it.
 
 REBUILD = [

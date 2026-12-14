@@ -4,6 +4,10 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Fixed
+
+- A conversion, `--prepare`, the installer and `make build` no longer use an image tagged `markitdown-converter:<version>` (or `-dev`) that this tool didn't build, such as one you tagged by hand: they exit 5 and say how to clear the tag (`docker image rm`, after a `docker tag` if you want to keep the image). Before, such an image ran every conversion, and `uninstall` left it behind.
+
 ## [0.1.0] - 2026-12-13
 
 ### Added

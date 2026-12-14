@@ -28,7 +28,7 @@ flowchart LR
 The details, acceptance criteria and verification for each task are in `tasks/todo.md`.
 
 ### Phase 1: The fix
-- [ ] Task 18: `ensure_image` refuses an image without the tool's label
+- [x] Task 18: `ensure_image` refuses an image without the tool's label
 - [ ] Task 19: `--rebuild` refuses an image without the tool's label; backlog B5 closed
 
 ### Checkpoint F: The fix on real Docker

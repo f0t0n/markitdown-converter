@@ -11,8 +11,9 @@ behind untagged. Environment variables pick its behaviour:
   SIGINT to the process PID (a Ctrl-C that reaches the caller), then fails with 130.
 - FAKE_DOCKER_BUILD_EXTRA: a tag `docker build` also puts on the image it builds, as if another
   build ran at the same time (taking that tag off the image that had it).
-- FAKE_DOCKER_INSPECT=missing: `docker image inspect` without `--format` finds no image, so the
-  tool builds on every run.
+- FAKE_DOCKER_INSPECT=missing: `docker image inspect` without `--format`, or with OWNERSHIP
+  (the check every conversion and `--prepare` makes), finds no image, so the tool builds on every
+  run.
 - FAKE_DOCKER_BUILD_ID: the ID `docker build` gives its image (the build cache reusing one);
   without it, every build makes a new ID.
 - FAKE_DOCKER_IN_USE: tags or IDs, comma-separated, of images a running container uses: Docker
@@ -38,7 +39,8 @@ from typing import TypedDict
 RUN_OPTIONS_WITH_VALUES = {"--pull", "--network", "--cap-drop", "--security-opt", "--tmpfs"}
 LABEL = "io.github.f0t0n.markitdown-converter=1"
 LS_FORMAT = "{{.Repository}}:{{.Tag}}"
-INSPECT_FORMATS = {"{{.Id}}", "{{len .RepoTags}}"}
+OWNERSHIP = "{{.Id}} {{json .Config}}"
+INSPECT_FORMATS = {"{{.Id}}", "{{len .RepoTags}}", OWNERSHIP}
 
 TRACEBACK = """Traceback (most recent call last):
   File "/usr/local/bin/markitdown", line 8, in <module>
@@ -130,13 +132,19 @@ def _inspect(state: Path, args: list[str]) -> int:
         case _:
             return _unexpected(["image", "inspect", *args])
     image = find(load_images(state), target)
-    if image is None or (fmt is None and os.environ.get("FAKE_DOCKER_INSPECT") == "missing"):
+    hidden = fmt in {None, OWNERSHIP} and os.environ.get("FAKE_DOCKER_INSPECT") == "missing"
+    if image is None or hidden:
         print(f"Error: No such image: {target}", file=sys.stderr)
         return 1
     if fmt == "{{.Id}}":
         print(image["id"])
     elif fmt == "{{len .RepoTags}}":
         print(len(image["tags"]))
+    elif fmt == OWNERSHIP:
+        # Like Docker: an image built without labels has "Labels": null.
+        key, value = LABEL.split("=", 1)
+        config = {"Labels": {key: value} if image["labeled"] else None}
+        print(image["id"], json.dumps(config, separators=(",", ":")))
     return 0
 
 
