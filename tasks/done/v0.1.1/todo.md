@@ -86,7 +86,10 @@ In `CHANGELOG.md`, `[Unreleased]` becomes `## [0.1.1] - <date>` with a fresh emp
 **Estimated scope:** S
 
 ### Checkpoint G: Complete
-- [ ] `make check` passes through the hook in the VM within 30 s (`time git commit` on Task 20's commit).
-- [ ] Success Criteria 1–9 of SPEC-v0.1.1.md are met. Criterion 9 is checked with `git diff --stat` from the docs commit's parent to `HEAD`.
-- [ ] Review with the owner. The commit recording the owner's approval `git mv`s `tasks/plan.md` and `tasks/todo.md` into `tasks/done/v0.1.1/`.
+- [x] `make check` passes through the hook in the VM within 30 s (`time git commit` on Task 20's commit).
+  - `ae72f72`: 7.7 s.
+- [x] Success Criteria 1–9 of SPEC-v0.1.1.md are met. Criterion 9 is checked with `git diff --stat` from the docs commit's parent to `HEAD`.
+  - Checked 2026-12-14 at `ae72f72`: `git diff --stat 6bac19c..HEAD` lists 11 files, all in Criterion 9's list (no `Makefile`, `conftest.py` or `test_checks.py` change was needed); `make release-check V=0.1.1` exits 0. Criteria 1–7 rest on the Task 18 and 19 records, 8 on Checkpoint F.
+- [x] Review with the owner. The commit recording the owner's approval `git mv`s `tasks/plan.md` and `tasks/todo.md` into `tasks/done/v0.1.1/`.
+  - Approved by the owner 2026-12-14.
 - [ ] Then `/agent-skills:ship`: `make release-check V=0.1.1` and `make tag V=0.1.1`. The owner runs `make release V=0.1.1` on the host.

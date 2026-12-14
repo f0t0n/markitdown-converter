@@ -38,7 +38,7 @@ The details, acceptance criteria and verification for each task are in `tasks/to
 - [x] Task 20: Fold the spec into `SPEC.md`; `CHANGELOG.md` `[0.1.1]`
 
 ### Checkpoint G: Complete
-- [ ] Success Criteria 1–9 of SPEC-v0.1.1.md are met, and the owner approves. Then the plan and todo move to `tasks/done/v0.1.1/`, and `/agent-skills:ship` follows.
+- [x] Success Criteria 1–9 of SPEC-v0.1.1.md are met, and the owner approves. Then the plan and todo move to `tasks/done/v0.1.1/`, and `/agent-skills:ship` follows.
 
 ## Risks and Mitigations
 
