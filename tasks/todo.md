@@ -49,9 +49,11 @@ Each `/agent-skills:build` does one task: a failing test first, then the code, t
 **Estimated scope:** S
 
 ### Checkpoint F: The fix on real Docker
-- [ ] `make check` passes at Task 19's commit.
-- [ ] The owner runs a `tmp/` script on the macOS host. It writes `tmp/output.txt` and prints no environment variables, tokens or credentials. It records the dev tag's current image ID (if any) in `tmp/output.txt` first, and tags from a `name:tag` ref that stays in place, so the cleanup deletes neither the real dev image nor the small one. The run covers four steps: `docker tag` a small local image as `markitdown-converter-dev:0.1.10`; `--prepare` and `--rebuild` then exit 5 with the message, and the image is still there; after `docker image rm` of the tag, `--prepare` builds and exits 0; a conversion then runs on the built image. It also runs `make test` on the host (Success Criterion 8).
-- [ ] Review with the owner before the docs.
+- [x] `make check` passes at Task 19's commit.
+- [x] The owner runs a `tmp/` script on the macOS host. It writes `tmp/output.txt` and prints no environment variables, tokens or credentials. It records the dev tag's current image ID (if any) in `tmp/output.txt` first, and tags from a `name:tag` ref that stays in place, so the cleanup deletes neither the real dev image nor the small one. The run covers four steps: `docker tag` a small local image as `markitdown-converter-dev:0.1.10`; `--prepare` and `--rebuild` then exit 5 with the message, and the image is still there; after `docker image rm` of the tag, `--prepare` builds and exits 0; a conversion then runs on the built image. It also runs `make test` on the host (Success Criterion 8).
+  - Run 2026-12-14 at `d33afb7` (Docker 29.10.1, macOS host): the unlabelled probe at `markitdown-converter-dev:0.1.10` made `--prepare` and `--rebuild` exit 5 with the message, and the probe kept its ID; after `docker image rm` of the tag, `--prepare` exited 0 on the labelled image (the build cache gave back `c9abbdc…`, the ID from before) and a CSV converted; `make test` passed 319 tests; cleanup left only `markitdown-converter-dev:0.1.10`. Real Docker omits `Labels` from `{{json .Config}}` for an image without labels, where the fake prints `"Labels":null`; both read as foreign (the `{}` case of `test_carries_label_only_for_the_labels_exact_key_and_value`).
+- [x] Review with the owner before the docs.
+  - Approved 2026-12-14. The owner chose to fix the fake `docker` first, in its own commit: it now leaves `Labels` out of an unlabelled image's config, as real Docker does.
 
 ## Phase 2: The docs
 

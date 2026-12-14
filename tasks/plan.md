@@ -32,7 +32,7 @@ The details, acceptance criteria and verification for each task are in `tasks/to
 - [x] Task 19: `--rebuild` refuses an image without the tool's label; backlog B5 closed
 
 ### Checkpoint F: The fix on real Docker
-- [ ] `make check` passes; the owner's host run of the `tmp/` script passes (Success Criterion 8)
+- [x] `make check` passes; the owner's host run of the `tmp/` script passes (Success Criterion 8)
 
 ### Phase 2: The docs
 - [ ] Task 20: Fold the spec into `SPEC.md`; `CHANGELOG.md` `[0.1.1]`

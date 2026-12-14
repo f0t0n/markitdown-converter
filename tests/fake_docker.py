@@ -141,9 +141,9 @@ def _inspect(state: Path, args: list[str]) -> int:
     elif fmt == "{{len .RepoTags}}":
         print(len(image["tags"]))
     elif fmt == OWNERSHIP:
-        # Like Docker: an image built without labels has "Labels": null.
+        # Like Docker (29.10.1): an image built without labels has no "Labels" in its config.
         key, value = LABEL.split("=", 1)
-        config = {"Labels": {key: value} if image["labeled"] else None}
+        config = {"Labels": {key: value}} if image["labeled"] else {}
         print(image["id"], json.dumps(config, separators=(",", ":")))
     return 0
 

@@ -1,6 +1,7 @@
 """The command, in-process, with the fake docker first on PATH (SPEC.md, Testing Strategy, CLI)."""
 
 import os
+import subprocess
 import tempfile
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -867,6 +868,27 @@ def test_the_fakes_missing_inspect_still_makes_prepare_build(
     assert cli.main(["--prepare"]) == ExitCode.OK
 
     assert len(ready.calls_of("build")) == 1
+
+
+@pytest.mark.parametrize(
+    ("labeled", "config"),
+    [(True, '{"Labels":{"io.github.f0t0n.markitdown-converter":"1"}}'), (False, "{}")],
+)
+def test_the_fake_prints_an_images_config_as_docker_does(
+    fake_docker: FakeDocker, labeled: bool, config: str
+) -> None:
+    # Docker 29.10.1 on the macOS host, 2026-12-14 (tasks/todo.md, Checkpoint F): an image built
+    # without labels has no "Labels" in its config.
+    image_id = fake_docker.add_image(DEV_IMAGE, labeled=labeled)
+
+    found = subprocess.run(
+        ["docker", "image", "inspect", "--format", docker.OWNERSHIP, DEV_IMAGE],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    assert found.stdout == f"{image_id} {config}\n"
 
 
 LABELS = '{"Labels":{"io.github.f0t0n.markitdown-converter":"1","other":"x"}}'
