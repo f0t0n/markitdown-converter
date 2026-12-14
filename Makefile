@@ -9,6 +9,9 @@ SHELL := /bin/sh
 Makefile: ;
 # Checks run in the listed order, cheapest first, even under `make -j`.
 .NOTPARALLEL:
+# Every git call reads the real objects, gitleaks', xargs' sh's and git archive's included: a
+# refs/replace/ ref could show a check, or an install, another object than the one committed.
+export GIT_NO_REPLACE_OBJECTS := 1
 
 .PHONY: help doctor setup build rebuild clean e2e install update uninstall staged binaries secrets shell lint types test cover check version release-check release-notes tag release
 
@@ -102,11 +105,11 @@ staged:
 # doesn't parse or a blob git can't read exits sh with 1, which makes xargs exit non-zero. A failed
 # git cat-file blob in the counting pipe writes "unread" to fd 3, which is the same capture as wc's
 # count, so the count holds that word and sh fails instead of reading a short count as a NUL byte.
-# GIT_NO_REPLACE_OBJECTS, exported once, reaches every git call here, xargs' sh included: a
-# refs/replace/ ref can't show either half another blob than the one staged. tr runs under
+# Both halves read the staged blob by its object ID, which a refs/replace/ ref would redirect;
+# the top-level GIT_NO_REPLACE_OBJECTS keeps each half on the staged blob. tr runs under
 # LC_ALL=C so BSD tr counts bytes, not characters, whatever the locale.
 binaries: ## Staged binary diffs, whose text gitleaks never sees, and staged blobs holding NUL bytes (staged)
-	@export GIT_NO_REPLACE_OBJECTS=1; refused=0; \
+	@refused=0; \
 	stats=$$(git diff --cached --numstat) && binary=$$(printf '%s\n' "$$stats" | awk -F'\t' '$$1 == "-" {print $$3}') && [ -z "$$binary" ] || { \
 	  printf '%s\n' "$$binary" >&2; \
 	  echo "binaries: git shows these as binary, so gitleaks can't read them: remove them, or the owner commits them alone (CONSTRAINTS.md, Floor)" >&2; \
