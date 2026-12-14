@@ -25,19 +25,43 @@ There is no `CHANGELOG.md` line, because the spec ships no release. This todo an
 - Write the five tests in the `make secrets` section of `tests/test_checks.py` first, and show each one red against today's `Makefile` (New Behavior 3): global textconv, global color, system config, unreadable index, and attribute files disagree.
 - Add the clause to the `CONSTRAINTS.md` "Secrets" row, and match its "Checked by" command (New Behavior 4).
 
+Built 2026-12-14 (VM, git 2.53.0, gitleaks 8.30.1, GNU Make 4.4.1):
+- Red against `3faa72c`'s `Makefile`: `pytest tests/test_checks.py -k secrets` → 5 failed, 7 passed.
+  - The textconv, color and system-config tests passed their preconditions and failed on `assert result.returncode != 0` (`make secrets` exited 0).
+  - The unreadable-index test passed its precondition (gitleaks exits 0 on the garbage index), and `make secrets` exited 0.
+  - The attribute-files test passed its preconditions (`1 0 config.txt` with global config, the scan blind without it, `make binaries` passing). `make secrets` failed, finding the token, and the test failed only on the guard's line.
+- Green: `-k "secrets or binaries"` → 31 passed; `make check` → 328 passed, 10.8 s.
+- Mutations (each run, then restored):
+  - dropping `GIT_CONFIG_GLOBAL=/dev/null` from the scan line → the textconv and color tests fail;
+  - dropping `GIT_CONFIG_NOSYSTEM=1` from it → the system-config test fails;
+  - dropping the guard → the unreadable-index and attribute-files tests fail;
+  - dropping the guard's `-` refusal, or the two variables from the guard alone → the attribute-files test fails (the second also covers Success Criterion 1's run against the new scan line without the refusal);
+  - `code-reviewer`'s extras: either refusal's `exit 1` → `exit 0` fails its own test.
+- `git grep -n 'GIT_CONFIG_GLOBAL\|GIT_CONFIG_NOSYSTEM' -- Makefile | grep -v ':#'` → two lines, `Makefile:156` (the guard) and `Makefile:162` (the scan).
+- Host check (`tmp/b8-host-check.sh`, 2026-12-14T16:14Z, GNU Make 3.81, git 2.54.0 (Apple Git-157), gitleaks 8.30.1):
+  - `git diff --cached --numstat` without global or system config → exit 0, so Assumption 5 holds on the host;
+  - the grep → the same two lines;
+  - `-k "secrets or binaries"` → 31 passed;
+  - `make secrets` and `make binaries` on a clean index → exit 0.
+
+Review: `code-reviewer` and `security-auditor` approved with no Critical or Required finding. Three notes were dropped as below the bar:
+- the guard ignores awk's exit status (`binaries` runs first and fails closed on a missing awk);
+- the existing `.gitleaks*` refusal passes when `git ls-files` fails (a global config that breaks git also blocks the commit);
+- a host `XDG_CONFIG_HOME` reaches tests 1–4 when pytest is run outside the hook, which drops it.
+
 **Acceptance criteria:**
-- [ ] All five new tests fail against today's `Makefile` and pass with the new one. The fifth fails today only on the guard's line, and also against the new scan line without the guard's `-` refusal. Output is recorded here (Success Criterion 1)
-- [ ] Every mutation in Success Criterion 2 fails its named tests (each run, then restored)
-- [ ] `git grep -n 'GIT_CONFIG_GLOBAL\|GIT_CONFIG_NOSYSTEM' -- Makefile | grep -v ':#'` prints exactly two lines (Success Criterion 4)
-- [ ] Only the `secrets` guard and scan lines, and the comment above `secrets:`, change in the `Makefile`; only the `make secrets` section of `test_checks.py` changes (Success Criterion 6)
-- [ ] `code-reviewer` and `security-auditor` report no Critical or Required finding before the owner commit (Success Criterion 7)
+- [x] All five new tests fail against today's `Makefile` and pass with the new one. The fifth fails today only on the guard's line, and also against the new scan line without the guard's `-` refusal. Output is recorded here (Success Criterion 1)
+- [x] Every mutation in Success Criterion 2 fails its named tests (each run, then restored)
+- [x] `git grep -n 'GIT_CONFIG_GLOBAL\|GIT_CONFIG_NOSYSTEM' -- Makefile | grep -v ':#'` prints exactly two lines (Success Criterion 4)
+- [x] Only the `secrets` guard and scan lines, and the comment above `secrets:`, change in the `Makefile`; only the `make secrets` section of `test_checks.py` changes (Success Criterion 6)
+- [x] `code-reviewer` and `security-auditor` report no Critical or Required finding before the owner commit (Success Criterion 7)
 
 **Verification:**
-- [ ] `make test`; `make check`
-- [ ] Host check, before the owner commit:
+- [x] `make test`; `make check`
+- [x] Host check, before the owner commit:
   - The owner runs a `tmp/` script. It runs the `secrets` and `binaries` tests, plus `make secrets` and `make binaries` on a clean index, from the working tree.
   - Its output goes to `tmp/output.txt`, and it prints no environment variables, tokens or credentials. It only reads: it never stashes, resets or checks out.
-- [ ] The owner commits `Makefile` alone with the handed-over command, `git add Makefile && [ "$(git --no-replace-objects diff --cached --name-only)" = Makefile ] && make -f Makefile binaries secrets && git commit --no-verify -m …`. The agent waits until `git log -1 -- Makefile` shows it, then commits the rest through the hook.
+- [x] The owner commits `Makefile` alone with the handed-over command, `git add Makefile && [ "$(git --no-replace-objects diff --cached --name-only)" = Makefile ] && make -f Makefile binaries secrets && git commit --no-verify -m …`. The agent waits until `git log -1 -- Makefile` shows it, then commits the rest through the hook.
 
 **Dependencies:** None
 

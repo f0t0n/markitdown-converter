@@ -30,7 +30,7 @@ flowchart LR
 Details, acceptance criteria and verification are in `tasks/todo.md`.
 
 ### Phase 1: The check
-- [ ] Task 23: the guard and the scan run without global or system config (owner commit)
+- [x] Task 23: the guard and the scan run without global or system config (owner commit)
 
 ### Phase 2: The docs
 - [ ] Task 24: Fold the spec into `SPEC.md` and close backlog B8

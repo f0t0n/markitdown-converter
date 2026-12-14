@@ -409,6 +409,132 @@ def test_secrets_blocks_a_staged_token_replaced_by_a_clean_blob_and_edited_after
     assert_leak_found(result)
 
 
+# Global and system git config can rewrite the diff gitleaks reads (a textconv driver, color), so
+# make secrets reads none. These tests set it where TempRepo.env points git: its empty global
+# config file, a GIT_CONFIG_SYSTEM file, and the isolated HOME's attributes.
+
+SCAN = (
+    "env",
+    "-u",
+    "GITLEAKS_CONFIG",
+    "-u",
+    "GITLEAKS_CONFIG_TOML",
+    "gitleaks",
+    "git",
+    "--pre-commit",
+    "--staged",
+    "--redact",
+    "--no-banner",
+    "--ignore-gitleaks-allow",
+)
+HIDING_DRIVER = f'[diff "hide"]\n\ttextconv = {shutil.which("true")}\n'
+NO_GLOBAL_CONFIG = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+
+
+def stage_token_in_committed_config(repo: TempRepo) -> None:
+    (repo.path / "config.txt").write_text("name = demo\n")
+    repo.git("add", "config.txt")
+    repo.git("commit", "-q", "-m", "config")
+    (repo.path / "config.txt").write_text(f"name = demo\ntoken = {FAKE_TOKEN}\n")
+    repo.git("add", "config.txt")
+
+
+def run_with(repo: TempRepo, env: dict[str, str], *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(args, cwd=repo.path, env=env, capture_output=True, text=True, check=False)
+
+
+def make_with(repo: TempRepo, env: dict[str, str], target: str) -> subprocess.CompletedProcess[str]:
+    """Run a target under `env`. Under `make test` the outer make's flags would reach it."""
+    env = {k: v for k, v in env.items() if k not in {"MAKEFLAGS", "MFLAGS", "MAKELEVEL"}}
+    return run_with(repo, env, MAKE, "-f", "Makefile", "--no-print-directory", target)
+
+
+def test_secrets_blocks_a_token_a_global_textconv_driver_hides(
+    temp_repo: TempRepo, tmp_path: Path
+) -> None:
+    stage_token_in_committed_config(temp_repo)
+    (temp_repo.path / ".git" / "info").mkdir(exist_ok=True)
+    (temp_repo.path / ".git" / "info" / "attributes").write_text("*.txt diff=hide\n")
+    temp_repo.empty_config.write_text(HIDING_DRIVER)
+    assert FAKE_TOKEN not in temp_repo.git("diff", "--cached"), "the driver no longer hides it"
+
+    result = make(temp_repo, "secrets", path=tools_path(tmp_path))
+
+    assert_leak_found(result)
+
+
+def test_secrets_blocks_a_token_global_color_hides(temp_repo: TempRepo, tmp_path: Path) -> None:
+    stage_token_in_committed_config(temp_repo)
+    temp_repo.empty_config.write_text("[color]\n\tui = always\n")
+    path = tools_path(tmp_path)
+    hidden = run_with(temp_repo, temp_repo.env(path), *SCAN)
+    assert hidden.returncode == 0, "color no longer hides the token from gitleaks"
+
+    result = make(temp_repo, "secrets", path=path)
+
+    assert_leak_found(result)
+
+
+def test_secrets_blocks_a_token_a_system_textconv_driver_hides(
+    temp_repo: TempRepo, tmp_path: Path
+) -> None:
+    stage_token_in_committed_config(temp_repo)
+    (temp_repo.path / ".git" / "info").mkdir(exist_ok=True)
+    (temp_repo.path / ".git" / "info" / "attributes").write_text("*.txt diff=hide\n")
+    system = tmp_path / "system.gitconfig"
+    system.write_text(HIDING_DRIVER)
+    env = temp_repo.env(tools_path(tmp_path))
+    del env["GIT_CONFIG_NOSYSTEM"]
+    env["GIT_CONFIG_SYSTEM"] = str(system)
+    shown = run_with(temp_repo, env, GIT, "diff", "--cached")
+    assert shown.returncode == 0, shown.stderr
+    assert FAKE_TOKEN not in shown.stdout, "the system driver no longer hides it"
+
+    result = make_with(temp_repo, env, "secrets")
+
+    assert_leak_found(result)
+
+
+def test_secrets_fails_when_git_cannot_read_the_index(temp_repo: TempRepo, tmp_path: Path) -> None:
+    stage_token_in_committed_config(temp_repo)
+    garbage = tmp_path / "garbage.index"
+    garbage.write_bytes(b"not an index\0\1\2\3" * 8)
+    env = temp_repo.env(tools_path(tmp_path)) | {"GIT_INDEX_FILE": str(garbage)}
+    passed = run_with(temp_repo, env, *SCAN)
+    assert passed.returncode == 0, "gitleaks no longer passes when its git call fails"
+
+    result = make_with(temp_repo, env, "secrets")
+
+    assert result.returncode != 0
+    assert "secrets: git cannot read the staged changes" in result.stderr, result.stderr
+    assert FAKE_TOKEN not in result.stdout + result.stderr
+
+
+def test_secrets_refuses_a_path_only_the_scans_attribute_files_show_as_binary(
+    temp_repo: TempRepo, tmp_path: Path, isolated: Path
+) -> None:
+    stage_token_in_committed_config(temp_repo)
+    (isolated / ".config" / "git").mkdir(parents=True)
+    (isolated / ".config" / "git" / "attributes").write_text("*.txt -diff\n")
+    empty_attributes = tmp_path / "empty.gitattributes"
+    empty_attributes.touch()
+    temp_repo.empty_config.write_text(f"[core]\n\tattributesFile = {empty_attributes}\n")
+    env = temp_repo.env(tools_path(tmp_path))
+    env.pop("XDG_CONFIG_HOME", None)
+    numstat = run_with(temp_repo, env, GIT, "diff", "--cached", "--numstat")
+    assert numstat.stdout.startswith("1\t0\tconfig.txt"), numstat.stdout + numstat.stderr
+    blind = run_with(temp_repo, env | NO_GLOBAL_CONFIG, *SCAN)
+    assert blind.returncode == 0, "the scan's config no longer shows config.txt as binary"
+    assert make_with(temp_repo, env, "binaries").returncode == 0
+
+    result = make_with(temp_repo, env, "secrets")
+
+    assert result.returncode != 0
+    assert "secrets: without global config git shows these as binary" in result.stderr
+    assert "config.txt" in result.stderr
+    assert FAKE_TOKEN not in result.stdout + result.stderr
+
+
 def test_secrets_fails_without_gitleaks(temp_repo: TempRepo, tmp_path: Path) -> None:
     (temp_repo.path / "notes.txt").write_text("plain text\n")
     temp_repo.git("add", "notes.txt")
