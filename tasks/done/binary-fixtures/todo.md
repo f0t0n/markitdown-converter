@@ -54,6 +54,9 @@ One task per `/agent-skills:build`: a failing test first, then the code, then `c
 ### Checkpoint E: Complete
 - [x] `make check` passes through the hook in the VM within 30 s (`time git commit` on Task 17's commit) (Success Criterion 3)
   - `2f527b3`: 11.7 s.
-- [ ] All Success Criteria 1–8 of SPEC-binary-fixtures.md met
-- [ ] Review with the owner; the commit recording the owner's approval `git mv`s `tasks/plan.md` and `tasks/todo.md` into `tasks/done/binary-fixtures/`
-- [ ] After that commit: `git diff --stat 6f109dc..HEAD` (the commit before this spec) lists only the files in Success Criterion 6
+- [x] All Success Criteria 1–8 of SPEC-binary-fixtures.md met
+  - Checked 2026-12-14 at `d53e5a4`: `make check` passes (297 tests); the Success Criterion 5 grep finds nothing, no B6 row, B5 unchanged; `.githooks/pre-commit`, `pyproject.toml`, `uv.lock` and `.gitattributes` unchanged since `6f109dc`; in `Makefile` only `binaries` and its comment changed; in `tests/test_checks.py` only `TOOLS` (`tr`, `wc`), the `binaries` section and its `import random`. 1, 2 and 7 rest on the records under Tasks 16 and 17.
+- [x] Review with the owner; the commit recording the owner's approval `git mv`s `tasks/plan.md` and `tasks/todo.md` into `tasks/done/binary-fixtures/`
+  - Approved by the owner 2026-12-14, with Success Criterion 6 recorded per commit (below).
+- [x] After that commit: `git diff --stat 6f109dc..HEAD` (the commit before this spec) lists only the files in Success Criterion 6
+  - Recorded per commit, as the owner approved: the range also holds `b424534` (ai-library v0.14.0) and `d829a76` (review gate moved to `code-reviewer` and `security-auditor`), which are not this spec's and touch other files. This spec's own commits, `542cd1b`, `c442543`, `ad69042`, `2f527b3`, `d53e5a4` and the approval commit, touch only the files Success Criterion 6 lists (`git show --stat` on each).

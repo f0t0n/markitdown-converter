@@ -34,7 +34,7 @@ Details, acceptance criteria and verification are in `tasks/todo.md`.
 - [x] Task 17: Fold the spec into `SPEC.md` and close backlog B2
 
 ### Checkpoint E: Complete
-- [ ] All Success Criteria 1–8 of SPEC-binary-fixtures.md met; owner approves; plan and todo move to `tasks/done/binary-fixtures/`
+- [x] All Success Criteria 1–8 of SPEC-binary-fixtures.md met; owner approves; plan and todo move to `tasks/done/binary-fixtures/`
 
 ## Risks and Mitigations
 
