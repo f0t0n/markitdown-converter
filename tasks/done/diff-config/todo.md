@@ -102,7 +102,14 @@ Dropped: `claims-checker`'s "`Status: implemented` before the move to `tasks/don
 **Estimated scope:** S
 
 ### Checkpoint I: Complete
-- [ ] `make check` passes through the hook in the VM within 30 s (Success Criterion 3)
-- [ ] All Success Criteria 1–8 of SPEC-diff-config.md are met
-- [ ] Review with the owner. The commit that records the owner's approval `git mv`s `tasks/plan.md` and `tasks/todo.md` into `tasks/done/diff-config/`
-- [ ] After that commit, `git diff --stat 88d9cf9..HEAD -- . ':!logs'` lists only the files in Success Criterion 6
+- [x] `make check` passes through the hook in the VM within 30 s (Success Criterion 3)
+- [x] All Success Criteria 1–8 of SPEC-diff-config.md are met
+- [x] Review with the owner. The commit that records the owner's approval `git mv`s `tasks/plan.md` and `tasks/todo.md` into `tasks/done/diff-config/`
+- [x] After that commit, `git diff --stat 88d9cf9..HEAD -- . ':!logs'` lists only the files in Success Criterion 6
+
+Evidence (2026-12-14):
+- The hook ran `make check` in 7.9 s (`3faa72c`), 14.9 s (`5be7683`) and 8.2 s (`8c64871`).
+- `git diff --stat 88d9cf9..8c64871 -- . ':!logs'` lists `CONSTRAINTS.md`, `Makefile`, `SPEC-diff-config.md`, `SPEC.md`, `tasks/backlog.md`, `tasks/plan.md`, `tasks/todo.md` and `tests/test_checks.py`. This commit moves the plan and todo to `tasks/done/diff-config/`.
+- The hook, `pyproject.toml`, `uv.lock`, `.gitattributes` and `tests/conftest.py` are unchanged, and the range holds no unrelated owner commit.
+- The owner's `Makefile` commit is `644ac28`.
+- The owner approved Checkpoint I on 2026-12-14.
