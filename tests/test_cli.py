@@ -947,6 +947,24 @@ def test_rebuild_with_input_rebuilds_then_converts(
     assert fake_docker.calls_of("build") == [REBUILD]
 
 
+@pytest.mark.parametrize("argv", [["--rebuild"], ["--rebuild", "report.pdf"]])
+def test_rebuild_refuses_a_foreign_image_at_the_tag_before_building(
+    fake_docker: FakeDocker, work: Path, capfd: pytest.CaptureFixture[str], argv: list[str]
+) -> None:
+    foreign = fake_docker.add_image(DEV_IMAGE, labeled=False)
+    _input(work)
+
+    code = cli.main(argv)
+
+    err = _assert_failed(code, ExitCode.IMAGE_FAILED, work, {"report.pdf"}, capfd)
+    assert err == FOREIGN_ERROR
+    assert fake_docker.calls_of("build") == []
+    assert [call for call in fake_docker.calls() if call[:2] == ["image", "rm"]] == []
+    assert fake_docker.calls_of("run") == []
+    assert fake_docker.images() == [DEV_IMAGE]
+    assert fake_docker.image_ids() == [foreign]
+
+
 def test_rebuild_with_an_existing_output_is_exit_3_before_docker(
     ready: FakeDocker, work: Path, capfd: pytest.CaptureFixture[str]
 ) -> None:

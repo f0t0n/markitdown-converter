@@ -32,13 +32,15 @@ Each `/agent-skills:build` does one task: a failing test first, then the code, t
 **Description:** `rebuild_image` calls Task 18's function after `_require_daemon`, in place of its `{{.Id}}` read. A foreign tag raises the same `ImageFailedError` before `docker build`. A missing tag or one of ours works as today: build, then remove the old ID only if it changed and has no tags left (New Behavior 3). Row B5 leaves `tasks/backlog.md`. The `CHANGELOG.md` line from Task 18 widens to cover `--rebuild`.
 
 **Acceptance criteria:**
-- [ ] With a foreign image at the tag, `--rebuild` alone and with `INPUT` exits 5 with the message. No `build` and no `image rm` call is recorded, and the foreign image still holds its tag (Success Criterion 2).
-- [ ] The existing `--rebuild` tests pass unchanged: the old ID is removed when it changed, kept when unchanged, and has no `rm` while another tag holds it (Success Criterion 4).
-- [ ] `tasks/backlog.md` has no B5 row, and B7 is unchanged.
+- [x] With a foreign image at the tag, `--rebuild` alone and with `INPUT` exits 5 with the message. No `build` and no `image rm` call is recorded, and the foreign image still holds its tag (Success Criterion 2).
+- [x] The existing `--rebuild` tests pass unchanged: the old ID is removed when it changed, kept when unchanged, and has no `rm` while another tag holds it (Success Criterion 4).
+- [x] `tasks/backlog.md` has no B5 row, and B7 is unchanged.
 
 **Verification:**
-- [ ] The new tests are shown failing against Task 18's code, and the output is recorded here.
-- [ ] `make check` passes, and `code-reviewer` and `security-auditor` report no Critical or Required finding, with their mutations run.
+- [x] The new tests are shown failing against Task 18's code, and the output is recorded here.
+  - Recorded 2026-12-14 against `950dab0`: `test_rebuild_refuses_a_foreign_image_at_the_tag_before_building` fails for `--rebuild` alone and with `INPUT` (2 failed); with the change, all pass and `make check` passes.
+- [x] `make check` passes, and `code-reviewer` and `security-auditor` report no Critical or Required finding, with their mutations run.
+  - 2026-12-14: both approve, no findings above Optional. Three mutations of `lib/docker.py` (a plain `{{.Id}}` read; the check after the build; the `old is None` guard dropped) each fail 1–4 tests; file restored by hash. `security-auditor` reported `Missing skills: agent-skills:security-and-hardening`.
 
 **Dependencies:** 18
 

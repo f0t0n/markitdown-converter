@@ -29,7 +29,7 @@ The details, acceptance criteria and verification for each task are in `tasks/to
 
 ### Phase 1: The fix
 - [x] Task 18: `ensure_image` refuses an image without the tool's label
-- [ ] Task 19: `--rebuild` refuses an image without the tool's label; backlog B5 closed
+- [x] Task 19: `--rebuild` refuses an image without the tool's label; backlog B5 closed
 
 ### Checkpoint F: The fix on real Docker
 - [ ] `make check` passes; the owner's host run of the `tmp/` script passes (Success Criterion 8)

@@ -126,13 +126,16 @@ def ensure_image(ref: str) -> None:
 def rebuild_image(ref: str) -> None:
     """Build the image from scratch, then remove the one it replaced if no tag holds it any more.
 
+    An image at the tag without LABEL is refused before the build, so the replaced image, which
+    may be removed, always carries LABEL.
+
     `docker build -t` over the tag leaves the old image behind untagged; removing it by ID while
     another tag holds it (the other context's build of this version, sharing it through the build
     cache) would delete that image too. A refused removal only warns.
     """
     docker = _docker()
     _require_daemon(docker)
-    old = _inspect(docker, "{{.Id}}", ref)
+    old = _own_image(docker, ref)
     _build(docker, ref, "--pull", "--no-cache")
     # An unchanged ID still holds the tag, so "no tags left" also means the ID changed.
     if old is None or _inspect(docker, "{{len .RepoTags}}", old) != "0":
