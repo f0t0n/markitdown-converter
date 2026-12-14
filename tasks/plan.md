@@ -33,7 +33,7 @@ Details, acceptance criteria and verification are in `tasks/todo.md`.
 - [x] Task 23: the guard and the scan run without global or system config (owner commit)
 
 ### Phase 2: The docs
-- [ ] Task 24: Fold the spec into `SPEC.md` and close backlog B8
+- [x] Task 24: Fold the spec into `SPEC.md` and close backlog B8
 
 ### Checkpoint I: Complete
 - [ ] All Success Criteria 1–8 of SPEC-diff-config.md are met, the owner approves, and the plan and todo move to `tasks/done/diff-config/`

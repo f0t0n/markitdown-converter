@@ -80,14 +80,20 @@ Review: `code-reviewer` and `security-auditor` approved with no Critical or Requ
 - `SPEC-diff-config.md`'s `Status:` becomes `implemented`.
 
 **Acceptance criteria:**
-- [ ] `SPEC.md`, `CONSTRAINTS.md` and `tasks/backlog.md` read as in New Behavior 4 (Success Criterion 5)
-- [ ] `git grep -n 'B8' -- SPEC.md AGENTS.md README.md CONSTRAINTS.md tasks/backlog.md` finds nothing (Success Criterion 5)
-- [ ] `SPEC-diff-config.md` `Status:` reads `implemented`
+- [x] `SPEC.md`, `CONSTRAINTS.md` and `tasks/backlog.md` read as in New Behavior 4 (Success Criterion 5)
+- [x] `git grep -n 'B8' -- SPEC.md AGENTS.md README.md CONSTRAINTS.md tasks/backlog.md` finds nothing (Success Criterion 5)
+- [x] `SPEC-diff-config.md` `Status:` reads `implemented`
 
 **Verification:**
-- [ ] `make check`; the grep above
-- [ ] `code-reviewer` and `security-auditor` report no Critical or Required finding (Success Criterion 7)
-- [ ] `claims-checker` checks the `SPEC.md` and `CONSTRAINTS.md` changes against `Makefile` and `tests/test_checks.py`
+- [x] `make check`; the grep above
+- [x] `code-reviewer` and `security-auditor` report no Critical or Required finding (Success Criterion 7)
+- [x] `claims-checker` checks the `SPEC.md` and `CONSTRAINTS.md` changes against `Makefile` and `tests/test_checks.py`
+
+Review: `code-reviewer` and `security-auditor` approved; `claims-checker` found 2 problems in 24 claims. Fixes taken:
+- the Testing Strategy sentence on preconditions no longer says "today's command", and names what each case asserts (`code-reviewer`, `claims-checker`);
+- the accepted residual names `include.path`, `includeIf` and `config.worktree` as the spec does, and says "`make secrets`' guard and scan" (its `.gitleaks*` refusal's `git ls-files` still reads global config) (`security-auditor`).
+
+Dropped: `claims-checker`'s "`Status: implemented` before the move to `tasks/done/diff-config/`". As with B7, the move is Checkpoint I's approval commit, and Success Criterion 8 is checked there.
 
 **Dependencies:** 23
 
