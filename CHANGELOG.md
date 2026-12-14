@@ -4,9 +4,11 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-14
+
 ### Fixed
 
-- A conversion, `--prepare`, the installer and `make build` no longer use an image tagged `markitdown-converter:<version>` (or `-dev`) that this tool didn't build, such as one you tagged by hand, and `--rebuild` no longer takes its tag over and deletes it: they exit 5 and say how to clear the tag (`docker image rm`, after a `docker tag` if you want to keep the image). Before, such an image ran every conversion, and `uninstall` left it behind.
+- A conversion, `--prepare`, the installer and `make build` no longer use an image tagged `markitdown-converter:<version>` (or `-dev`) that this tool didn't build, such as one you tagged by hand, and `--rebuild` no longer takes its tag over and deletes it: they refuse it (the command exits 5; the installer exits 1 and keeps the old installation; `make build` fails) and say how to clear the tag (`docker image rm`, after a `docker tag` if you want to keep the image). Before, such an image ran every conversion. `uninstall` and `make clean` still leave such an image alone, since the tool didn't build it.
 
 ## [0.1.0] - 2026-12-13
 

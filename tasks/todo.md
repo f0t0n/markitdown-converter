@@ -70,13 +70,14 @@ Each `/agent-skills:build` does one task: a failing test first, then the code, t
 In `CHANGELOG.md`, `[Unreleased]` becomes `## [0.1.1] - <date>` with a fresh empty `## [Unreleased]` above it. `SPEC-v0.1.1.md`'s `Status:` becomes `implemented`.
 
 **Acceptance criteria:**
-- [ ] `SPEC.md` describes the behaviour Tasks 18–19 built, and nothing still says the tool uses any image at its tag.
-- [ ] `make release-check V=0.1.1` would pass once this lands on a clean `main`: the `CHANGELOG.md` section is dated and not empty.
-- [ ] `SPEC-v0.1.1.md`'s `Status:` reads `implemented`.
+- [x] `SPEC.md` describes the behaviour Tasks 18–19 built, and nothing still says the tool uses any image at its tag.
+- [x] `make release-check V=0.1.1` would pass once this lands on a clean `main`: the `CHANGELOG.md` section is dated and not empty.
+- [x] `SPEC-v0.1.1.md`'s `Status:` reads `implemented`.
 
 **Verification:**
-- [ ] `make check` passes, and `code-reviewer` and `security-auditor` report no Critical or Required finding.
-- [ ] `claims-checker` checks the `SPEC.md` and `CHANGELOG.md` changes against `lib/docker.py`, `lib/cli.py` and the tests.
+- [x] `make check` passes, and `code-reviewer` and `security-auditor` report no Critical or Required finding.
+- [x] `claims-checker` checks the `SPEC.md` and `CHANGELOG.md` changes against `lib/docker.py`, `lib/cli.py` and the tests.
+  - 2026-12-14: all three approve. `claims-checker` found the changelog line claimed exit 5 for the installer (it exits 1) and for `make build` (make reports 2); fixed. Optional points adopted: Criterion 19 names where the host record lives, the changelog no longer implies `uninstall` removes a foreign image, and the retag-race note covers `remove_images`.
 
 **Dependencies:** 19, Checkpoint F
 

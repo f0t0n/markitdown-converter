@@ -1,6 +1,6 @@
 # Spec Delta: v0.1.1, use and replace only the tool's own image (backlog B5)
 
-Status: approved by the owner 2026-12-14, with exit 5's widened meaning (an Ask first item in `SPEC.md` Boundaries). Proposed 2026-12-14 and reviewed by `software-architect` the same day; its one Required finding and three Optional ones are folded in. A fix to the shipped v0.1.0 (`SPEC.md`, The image): a PATCH release, v0.1.1, with a `### Fixed` line in `CHANGELOG.md`. Size M (`tasks/backlog.md`): `lib/docker.py`, its tests and the fake `docker`, plus `SPEC.md` and `CHANGELOG.md`. No check's own file changes, so no owner commit is needed.
+Status: implemented 2026-12-14 (v0.1.1; folded into `SPEC.md`). Approved by the owner 2026-12-14, with exit 5's widened meaning (an Ask first item in `SPEC.md` Boundaries). Proposed 2026-12-14 and reviewed by `software-architect` the same day; its one Required finding and three Optional ones are folded in. A fix to the shipped v0.1.0 (`SPEC.md`, The image): a PATCH release, v0.1.1, with a `### Fixed` line in `CHANGELOG.md`. Size M (`tasks/backlog.md`): `lib/docker.py`, its tests and the fake `docker`, plus `SPEC.md` and `CHANGELOG.md`. No check's own file changes, so no owner commit is needed.
 
 ## Objective
 

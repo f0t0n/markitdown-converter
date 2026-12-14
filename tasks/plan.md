@@ -35,7 +35,7 @@ The details, acceptance criteria and verification for each task are in `tasks/to
 - [x] `make check` passes; the owner's host run of the `tmp/` script passes (Success Criterion 8)
 
 ### Phase 2: The docs
-- [ ] Task 20: Fold the spec into `SPEC.md`; `CHANGELOG.md` `[0.1.1]`
+- [x] Task 20: Fold the spec into `SPEC.md`; `CHANGELOG.md` `[0.1.1]`
 
 ### Checkpoint G: Complete
 - [ ] Success Criteria 1–9 of SPEC-v0.1.1.md are met, and the owner approves. Then the plan and todo move to `tasks/done/v0.1.1/`, and `/agent-skills:ship` follows.
