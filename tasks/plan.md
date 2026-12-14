@@ -29,7 +29,7 @@ flowchart LR
 Details, acceptance criteria and verification are in `tasks/todo.md`.
 
 ### Phase 1: The check
-- [ ] Task 21: one export, and the checks ignore replace refs (owner commit)
+- [x] Task 21: one export, and the checks ignore replace refs (owner commit)
 
 ### Phase 2: The docs
 - [ ] Task 22: Fold the spec into `SPEC.md` and close backlog B7

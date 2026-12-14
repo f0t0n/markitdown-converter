@@ -364,6 +364,51 @@ def test_secrets_passes_staged_text_without_secrets(temp_repo: TempRepo, tmp_pat
     assert result.returncode == 0, result.stderr
 
 
+def assert_leak_found(result: subprocess.CompletedProcess[str]) -> None:
+    assert result.returncode != 0
+    assert "leaks found" in result.stderr, result.stdout + result.stderr
+    assert FAKE_TOKEN not in result.stdout + result.stderr  # --redact
+
+
+def test_secrets_blocks_a_token_whose_head_blob_is_replaced_by_the_staged_one(
+    temp_repo: TempRepo, tmp_path: Path
+) -> None:
+    (temp_repo.path / "config.txt").write_text("name = demo\n")
+    temp_repo.git("add", "config.txt")
+    temp_repo.git("commit", "-q", "-m", "config")
+    (temp_repo.path / "config.txt").write_text(f"name = demo\ntoken = {FAKE_TOKEN}\n")
+    temp_repo.git("add", "config.txt")
+    old = temp_repo.git("rev-parse", "HEAD:config.txt").strip()
+    staged = temp_repo.git("rev-parse", ":config.txt").strip()
+    temp_repo.git("replace", old, staged)
+    temp_repo.git("config", "core.useReplaceRefs", "true")  # the variable must win over config
+    hidden = temp_repo.run(GIT, "diff", "--cached", "--quiet")
+    assert hidden.returncode == 0, "the replace ref no longer hides the staged change from git"
+
+    result = make(temp_repo, "secrets", path=tools_path(tmp_path))
+
+    assert_leak_found(result)
+
+
+def test_secrets_blocks_a_staged_token_replaced_by_a_clean_blob_and_edited_after_staging(
+    temp_repo: TempRepo, tmp_path: Path
+) -> None:
+    (temp_repo.path / "config.txt").write_text(f"token = {FAKE_TOKEN}\n")
+    (temp_repo.path / "notes.txt").write_text("plain text\n")
+    temp_repo.git("add", "config.txt", "notes.txt")
+    secret = temp_repo.git("rev-parse", ":config.txt").strip()
+    clean = temp_repo.git("rev-parse", ":notes.txt").strip()
+    temp_repo.git("replace", secret, clean)
+    (temp_repo.path / "config.txt").write_text("edited after staging\n")
+    assert FAKE_TOKEN not in temp_repo.git("cat-file", "-p", ":config.txt"), (
+        "the replace ref no longer hides the staged blob from git"
+    )
+
+    result = make(temp_repo, "secrets", path=tools_path(tmp_path))
+
+    assert_leak_found(result)
+
+
 def test_secrets_fails_without_gitleaks(temp_repo: TempRepo, tmp_path: Path) -> None:
     (temp_repo.path / "notes.txt").write_text("plain text\n")
     temp_repo.git("add", "notes.txt")

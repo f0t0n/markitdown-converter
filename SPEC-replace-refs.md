@@ -54,7 +54,7 @@ These were run in scratch repos with `gitleaks git --pre-commit --staged --redac
 These follow the pattern in `SPEC-binary-fixtures.md`, Commits:
 
 1. The agent writes the failing tests, shows them red against today's `Makefile`, and prepares the `Makefile` change.
-2. After `code-reviewer` and `security-auditor`, the owner commits the `Makefile` alone with the command the agent hands over: `git add Makefile && [ "$(git diff --cached --name-only)" = Makefile ] && make secrets && git commit --no-verify -m …` (the middle test stops it if anything else is staged).
+2. After `code-reviewer` and `security-auditor`, the owner commits the `Makefile` alone with the command the agent hands over: `git add Makefile && [ "$(git --no-replace-objects diff --cached --name-only)" = Makefile ] && make -f Makefile binaries secrets && git commit --no-verify -m …` (the middle test stops it if anything else is staged, even behind a replace ref; `-f Makefile` keeps a planted `GNUmakefile` out; `binaries` refuses a NUL-bearing blob a clean filter could stage; `security-auditor`, Task 21).
 3. The agent waits until `git log -1 -- Makefile` shows that commit.
 4. The agent commits the tests and `CONSTRAINTS.md` (Task 21), then `SPEC.md` and the backlog (Task 22), through the hook, which now runs with the export.
 

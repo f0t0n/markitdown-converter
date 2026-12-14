@@ -20,7 +20,7 @@ This file is the quality bar for every change. Read it before writing code. **Ne
 
 | Dimension | Rule | Checked by | Runs at |
 |---|---|---|---|
-| Secrets | 0 findings in the staged diff, gitleaks' default rules only (no root `.gitleaks.toml` or `.gitleaksignore` in any case, tracked or only on disk; no `GITLEAKS_CONFIG*` variables; `gitleaks:allow` markers ignored) | `env -u GITLEAKS_CONFIG -u GITLEAKS_CONFIG_TOML gitleaks git --pre-commit --staged --redact --no-banner --ignore-gitleaks-allow` (`make secrets`, after refusing those files) | commit |
+| Secrets | 0 findings in the staged diff, gitleaks' default rules only (no root `.gitleaks.toml` or `.gitleaksignore` in any case, tracked or only on disk; no `GITLEAKS_CONFIG*` variables; `gitleaks:allow` markers ignored; git's replace refs ignored (`GIT_NO_REPLACE_OBJECTS`, exported by the `Makefile`)) | `env -u GITLEAKS_CONFIG -u GITLEAKS_CONFIG_TOML gitleaks git --pre-commit --staged --redact --no-banner --ignore-gitleaks-allow` (`make secrets`, after refusing those files) | commit |
 | Binary diffs | 0 staged (gitleaks reads only the text of a diff), whatever `.gitattributes` says | `make binaries` (`git diff --cached --numstat` binary rows, and a NUL byte in a staged blob) | commit |
 | Lint | 0 errors (ruff; shellcheck on tracked sh scripts); no file-wide or coverage suppressions | `ruff check` and a `git grep` for `ruff: noqa`, `pyright: basic…`, `pragma: no cover` (`make lint`); `shellcheck --norc` (`make shell`) | edit, commit, CI |
 | Format | no diff | `ruff format --check` (`make lint`) | edit, commit, CI |
