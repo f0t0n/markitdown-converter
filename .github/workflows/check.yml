@@ -1,0 +1,105 @@
+# The hook's checks on every pull request and every push to main, plus the commit scan and the
+# end-to-end run with real Docker (SPEC.md; CONSTRAINTS.md, CI row). Read-only: no secrets, never
+# pull_request_target, every action pinned to a commit, every tool checked against a hash written
+# here. Every make call has the hook's form, so a GNUmakefile or makefile can't replace the checks
+# and no runner variable reaches them. The PR's SHAs reach the scan only through env:, and nothing
+# a PR author writes (branch name, title, body) is put into a run: line.
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # ubuntu for Linux; macos-15 (arm64) for the BSD tools and GNU Make 3.81.
+          - os: ubuntu-24.04
+            gitleaks: gitleaks_8.30.1_linux_x64.tar.gz
+            gitleaks_sha256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+            shellcheck: shellcheck-v0.11.0.linux.x86_64.tar.xz
+            shellcheck_sha256: 8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198
+          - os: macos-15
+            gitleaks: gitleaks_8.30.1_darwin_arm64.tar.gz
+            gitleaks_sha256: b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5
+            shellcheck: shellcheck-v0.11.0.darwin.aarch64.tar.xz
+            shellcheck_sha256: 56affdd8de5527894dca6dc3d7e0a99a873b0f004d7aabc30ae407d3f48b0a79
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # every commit and ref: the scans refuse a shallow clone
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.4"
+          enable-cache: false
+
+      - name: Install gitleaks 8.30.1 and shellcheck 0.11.0, checked against the hashes above
+        env:
+          GITLEAKS: ${{ matrix.gitleaks }}
+          GITLEAKS_SHA256: ${{ matrix.gitleaks_sha256 }}
+          SHELLCHECK: ${{ matrix.shellcheck }}
+          SHELLCHECK_SHA256: ${{ matrix.shellcheck_sha256 }}
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP"
+          curl -fsSL --proto '=https' -o "$GITLEAKS" "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/$GITLEAKS"
+          echo "$GITLEAKS_SHA256  $GITLEAKS" | shasum -a 256 -c -
+          curl -fsSL --proto '=https' -o "$SHELLCHECK" "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/$SHELLCHECK"
+          echo "$SHELLCHECK_SHA256  $SHELLCHECK" | shasum -a 256 -c -
+          mkdir tools
+          tar -xzf "$GITLEAKS" -C tools gitleaks
+          tar -xJf "$SHELLCHECK"
+          cp shellcheck-v0.11.0/shellcheck tools/
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+
+      # The commit scan runs before make setup and make check, which run the PR's own tests: a
+      # test could replace the gitleaks above, so it runs while no code of the PR has run yet.
+      - name: make secrets-range over the PR's commits
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: env -i PATH="$PATH" HOME="$HOME" BASE="$BASE" HEAD="$HEAD" make -f Makefile --no-print-directory secrets-range
+
+      - name: make secrets-history over every ref
+        if: github.event_name == 'push'
+        run: env -i PATH="$PATH" HOME="$HOME" make -f Makefile --no-print-directory secrets-history
+
+      - name: make setup
+        run: env -i PATH="$PATH" HOME="$HOME" make -f Makefile --no-print-directory setup
+
+      - name: make check
+        run: env -i PATH="$PATH" HOME="$HOME" make -f Makefile --no-print-directory check
+
+  e2e:
+    # GitHub's macOS runners can't run Docker, so the end-to-end run is ubuntu's only. It needs the
+    # network, and a red run can come from upstream's unpinned dependencies (SPEC.md, Decision 5).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.4"
+          enable-cache: false
+
+      - name: make setup
+        run: env -i PATH="$PATH" HOME="$HOME" make -f Makefile --no-print-directory setup
+
+      - name: make e2e
+        run: env -i PATH="$PATH" HOME="$HOME" make -f Makefile --no-print-directory e2e
