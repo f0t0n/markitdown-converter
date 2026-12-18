@@ -105,14 +105,31 @@ Review: `code-reviewer` (one Required finding, fixed above) and `security-audito
 
   This adds checks and removes none.
 
+Built 2026-12-18:
+- **Pins** from the owner's `tmp/b9-task26-pins.sh` (2026-12-18T15:38Z, host):
+  - SHA-256 of the gitleaks 8.30.1 tarballs (linux x64, darwin arm64), which match gitleaks' own checksums file, and of the shellcheck 0.11.0 tarballs (linux x86_64, darwin aarch64);
+  - `actions/checkout` v7.0.1 = `3d3c42e5aac5ba805825da76410c181273ba90b1` and `astral-sh/setup-uv` v10.4.2 = `36300bab3f61b84e19f32b6bd26b7897f3c7e951` (lightweight tags, so commit SHAs);
+  - uv 0.13.4, the VM's version.
+
+  Each action's `action.yml` was read at the pinned commit: checkout has `fetch-depth` and `persist-credentials`, setup-uv has `version` and `enable-cache`, and both run on node24.
+- **Checked by text** (PyYAML isn't in the venv): every `uses:` is a 40-hex SHA, no `run:` line holds `${{ }}`, and every `make` call has the hook's form. The install step is shellcheck-clean (`--norc -s sh`).
+- **`code-reviewer`:** approve. Its one Optional finding was taken: the CI row says why the Coverage row lists CI.
+- **`security-auditor`'s Required finding:** the scan ran after `make check`, which runs the PR's own tests. A fork PR changing only a test could replace `$RUNNER_TEMP/tools/gitleaks` and get a green scan over a token. Fix: the scan steps run right after the tool install, before `make setup` and `make check`, while no code of the PR has run. This reorders the spec's step 4, and the owner's commit of the workflow approves it.
+- **Dropped from `security-auditor`:**
+  - setup-uv's default `github-token`: the token is read-only and short-lived;
+  - no written hash for the uv binary: the spec asks hashes only for gitleaks and shellcheck;
+  - `[skip ci]`: it goes to Task 28.
+
+The owner's workflow commit is `225014d`, made through the hook (356 passed).
+
 **Acceptance criteria:**
-- [ ] `security-auditor` confirms everything Success Criterion 6's third bullet lists: `contents: read`, no `pull_request_target`, no secrets, SHA-pinned actions, written tool hashes, the hook's `make` form, `persist-credentials: false`, the fixed runner labels, the base and head SHAs only through `env:`, and no `${{ }}` of PR-controlled data in a `run:` line
-- [ ] Only `actions/checkout` and `astral-sh/setup-uv` are used (Boundaries, Ask first)
-- [ ] `CONSTRAINTS.md`'s rows match the workflow and the `Makefile` targets word for word where they quote a command
+- [x] `security-auditor` confirms everything Success Criterion 6's third bullet lists: `contents: read`, no `pull_request_target`, no secrets, SHA-pinned actions, written tool hashes, the hook's `make` form, `persist-credentials: false`, the fixed runner labels, the base and head SHAs only through `env:`, and no `${{ }}` of PR-controlled data in a `run:` line
+- [x] Only `actions/checkout` and `astral-sh/setup-uv` are used (Boundaries, Ask first)
+- [x] `CONSTRAINTS.md`'s rows match the workflow and the `Makefile` targets word for word where they quote a command
 
 **Verification:**
-- [ ] `make check`; `make shell` (the workflow has no sh files of its own, and the step scripts are reviewed by eye)
-- [ ] The owner commits `.github/workflows/check.yml` alone, through the hook (no check blocks a commit holding only the workflow, confirmed with `make check` on the staged file first, so no `--no-verify`), with the handed-over command. The agent writes `CONSTRAINTS.md` only after that commit, then commits it through the hook
+- [x] `make check`; `make shell` (the workflow has no sh files of its own, and the step scripts are reviewed by eye)
+- [x] The owner commits `.github/workflows/check.yml` alone, through the hook (no check blocks a commit holding only the workflow, confirmed with `make check` on the staged file first, so no `--no-verify`), with the handed-over command. The agent writes `CONSTRAINTS.md` only after that commit, then commits it through the hook
 
 **Dependencies:** 25
 
@@ -169,7 +186,7 @@ Review: `code-reviewer` (one Required finding, fixed above) and `security-audito
 - **`SECURITY.md`:** as in New Behavior 5, with private vulnerability reporting, the scope and the supported version. It has no email address.
 - **`AGENTS.md`:**
   - the opening paragraph gains the contributors sentence;
-  - Workflow gains one bullet holding New Behavior 6: CI green is not sufficient, review from `main` on the fetched SHA, mutations become review comments, `--match-head-commit`, the protected paths, and no ruleset.
+  - Workflow gains one bullet holding New Behavior 6: CI green is not sufficient, review from `main` on the fetched SHA, mutations become review comments, `--match-head-commit`, the protected paths, and no ruleset. Also: a `check` run must exist for the reviewed SHA, since a `[skip ci]` head commit gets no run at all, not a red one (`security-auditor`, Task 26).
 
   Nothing else changes (New Behavior 11).
 
