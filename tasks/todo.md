@@ -138,12 +138,20 @@ The owner's workflow commit is `225014d`, made through the hook (356 passed).
 **Estimated scope:** M
 
 ### Checkpoint J: The checks
-- [ ] **(owner step)** The owner pushes `main`. On that push, `check` (ubuntu, macOS) and `e2e` pass (Success Criterion 6)
-- [ ] **(owner step)** The owner pushes a throwaway branch with a harmless change and opens a draft PR. `check` (ubuntu, macOS), `make secrets-range` with the PR's SHAs, and `e2e` pass (Success Criterion 6, the first PR). The owner closes it
-- [ ] **(owner step)** The owner pushes a second throwaway branch with a lint error. Its draft PR turns `check` red, then the owner closes it
-- [ ] Neither branch carries a token-shaped string: GitHub keeps every PR ref for good. The lint-error commit skips the hook (`--no-verify`), so before each push the owner runs `make -f Makefile secrets-range BASE=<main SHA> HEAD=<branch SHA>` and it passes
-- [ ] `make check` passes through the hook in the VM within 30 s (Success Criterion 9)
-- [ ] Review with the owner before Phase 2
+- [x] **(owner step)** The owner pushes `main`. On that push, `check` (ubuntu, macOS) and `e2e` pass (Success Criterion 6)
+- [x] **(owner step)** The owner pushes a throwaway branch with a harmless change and opens a draft PR. `check` (ubuntu, macOS), `make secrets-range` with the PR's SHAs, and `e2e` pass (Success Criterion 6, the first PR). The owner closes it (macOS: see the evidence; owner-accepted)
+- [x] **(owner step)** The owner pushes a second throwaway branch with a lint error. Its draft PR turns `check` red, then the owner closes it
+- [x] Neither branch carries a token-shaped string: GitHub keeps every PR ref for good. The lint-error commit skips the hook (`--no-verify`), so before each push the owner runs `make -f Makefile secrets-range BASE=<main SHA> HEAD=<branch SHA>` and it passes (`ci-red`: not scanned before its push, a missed step; CI's `secrets-range` scanned it after the push, clean; see the evidence)
+- [x] `make check` passes through the hook in the VM within 30 s (Success Criterion 9)
+- [x] Review with the owner before Phase 2 (approved 2026-12-18)
+
+  Evidence, 2026-12-18 (captured with read-only `gh run view`):
+  - Push to `main`, run 50331687170 (`1ebe177`): success. Both `check` jobs: the gitleaks and shellcheck hashes `OK`, `make secrets-history` `73 commits scanned`, `no leaks found`, then `make check` `356 passed` (ubuntu 47.8 s, macOS 38.0 s). `e2e`: the image built once, every fixture converted or failed as it should, `e2e: passed`. The job log's token block shows `Contents: read` (first capture of the same run).
+  - Green draft PR #1 (`ci-green`, `cfddd2f`, run 50335796572): `check (ubuntu-24.04)` and `e2e` success. `check (macos-15)` never ran a step: the owner's screenshots of the job page show two runners assigned in turn (1000000282, 1000000290), neither coming online, and the job re-queuing each time, so the owner cancelled it. The owner accepted this: macOS `check` is proven by the push run on the same workflow, which runs `secrets-history` there, not `secrets-range`; the PR path on macOS (`secrets-range` with `BASE`/`HEAD`) was never exercised, a small gap since the Makefile target is the one ubuntu ran. `gh` keeps no step log for a cancelled run; the green PR's `secrets-range` passed, since its ubuntu `check` job succeeded and the workflow runs that step first on every PR. The red PR below shows the step's output.
+  - Red draft PR #2 (`ci-red`, `986da39`, run 50336100586): `check (ubuntu-24.04)` ran `make secrets-range` with `BASE`/`HEAD` from the PR (`1 commits scanned`, `no leaks found`) before `make setup`, then `make check` failed at `lint` (`Makefile:217: lint`). `e2e` passed. Its macOS job was cancelled after 15 minutes without a result, once ubuntu had failed.
+  - Before pushing: `ci-green`'s commit went through the hook in the VM (356 passed), then `secrets-range` over it: `1 commits scanned`, `no leaks found`. `ci-red`'s single commit (`import os`, committed with `--no-verify`) was not scanned before its push; it was scanned only by CI's own `secrets-range` above, clean. Both PRs closed and both branches deleted; only `main` remains.
+  - `make check` through the hook in the VM: 356 passed, 10.6 s wall (`time env -i PATH HOME make -f Makefile check` in this session).
+  - Found on the way: the hook fails on the owner's Mac (3 `make release` tests: `git-receive-pack: command not found`), while the same tests pass there with the full environment and pass in the VM and CI. Not explained yet: logged as backlog B10; the PRs did not depend on it.
 
 ## Phase 2: Install and docs
 

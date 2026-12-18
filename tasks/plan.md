@@ -51,7 +51,7 @@ Details, acceptance criteria and verification are in `tasks/todo.md`.
 - [x] Task 26: the CI workflow (owner commit) and the `CONSTRAINTS.md` Secrets and CI rows
 
 ### Checkpoint J: The checks
-- [ ] CI is green on its first run and red on a draft PR with a lint error (Success Criterion 6)
+- [x] CI is green on its first run and red on a draft PR with a lint error (Success Criterion 6; evidence in the todo: the green PR's macOS job got no runner, macOS proven on the push, owner-accepted; approved 2026-12-18)
 
 ### Phase 2: Install and docs
 - [ ] Task 27: the `curl` install line, with `fake_curl` and five tests
