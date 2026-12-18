@@ -17,6 +17,7 @@ All of these come from the spec. These are the ones that shape the order:
 
 - **The checks before the docs.** Phase 1 is the riskiest part: the commit scan guards the one step that can't be undone, going public. The docs describe CI and `make secrets-*`, so they land once those are true.
 - **One owner `Makefile` commit** (spec, Commits). Task 25 holds the shared refusal, both targets and the messages, so the `Makefile` changes once. Its tests and `tests/e2e/run.py` are the agent's commit after it.
+- **`CONSTRAINTS.md`'s Secrets row moves with the targets** (Task 25), and gains "CI" with the workflow (Task 26).
 - **The workflow is the owner's second check-file commit** (Task 26). The tool hashes and action SHAs come from a `tmp/` host script the owner reads and runs. The VM never fetches.
 - **`fake_curl` reads `fake_gh`'s state** (spec, Tests). One `publish` serves both install lines, so their tests can't drift apart.
 - **Owner actions are steps, not tasks.** The repository settings, the push, the switch to public and `make release` belong to the owner. The todo names the point where each is handed over, and the agent waits for its output in `tmp/output.txt`.
@@ -32,6 +33,7 @@ flowchart LR
     CJ --> T29["29 · README Requirements + Development"]
     CJ --> T30["30 · LICENSE holder"]
     T27 --> CK["Checkpoint K"]
+    T27 --> T29
     T28 --> T29
     T29 --> CK
     T30 --> CK
@@ -80,4 +82,5 @@ Details, acceptance criteria and verification are in `tasks/todo.md`.
 
 ## Open Questions
 
-- Task 25 is large, about 17 tests in one file pair. It stays one task because the spec makes the `Makefile` one owner commit. If the owner would rather have two owner commits, split it into `secrets-range` with the shared refusal, then `secrets-history` with the messages.
+- **Task 25's size, to confirm.** It stays one task with one owner `Makefile` commit, as the approved spec requires (Commits), built in two slices inside the task. Two owner commits would need the owner to amend the spec first; `software-architect` recommends against it.
+- **The `CONSTRAINTS.md` Coverage row** lists "CI" under Runs at, but in CI `make cover` compares a clean checkout with HEAD and checks no lines, and the spec keeps diff coverage hook-only. Keep it, or say in the new CI row that diff coverage runs only in the hook? It is the owner's quality bar, so Task 26 waits for the answer.

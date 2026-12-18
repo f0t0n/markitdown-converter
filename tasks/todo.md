@@ -20,6 +20,7 @@ A change a user would notice gets its `CHANGELOG.md` line under `[Unreleased]` i
 
 **Description:**
 - **Measure first:** in a temp repo, check that gitleaks 8.30.1 passes `--log-opts="--diff-merges=first-parent …"` through to git and finds a token added only in a merge's resolution (Assumption 4). Record the result here. If it doesn't, stop and take it to the owner.
+- **Build it in two slices**, each red then green, before the one owner commit: first the shared refusal and `secrets-range`, then `secrets-history` and the messages. If a review-gate report on the full diff is cut off, review each slice on its own.
 - **Write the tests, red first**, in `tests/test_checks.py`, in a temp repo as the `secrets` tests do (spec, Tests):
   - nine for `secrets-range`;
   - six for `secrets-history`;
@@ -33,23 +34,24 @@ A change a user would notice gets its `CHANGELOG.md` line under `[Unreleased]` i
   - both get `secrets`' isolation and flags, and go in `.PHONY`;
   - `e2e`'s help and the `release` refusal take the spec's wording, and the comments above `e2e:` and `release:` drop "macOS host";
   - `doctor`'s messages follow if any says "host" (today none does: `grep -n host` in its recipe confirms it at build time).
+- **`CONSTRAINTS.md`, the Secrets row:** it names both targets and their commands, as the `Makefile`'s header requires each recipe to match its row (as Task 23 did). "CI" under Runs at waits for Task 26.
 - **`tests/e2e/run.py`:** the refusal reads `Docker is not reachable: make e2e needs Docker running`, and the docstring drops "macOS host" where it means "with Docker".
 
 **Acceptance criteria:**
-- [ ] Every new test and both changed message assertions fail against `a42b086`'s `Makefile` and pass with the new one. The output is recorded here (Success Criterion 1)
+- [ ] Every new test and the `release` message assertion fail against `a42b086`'s `Makefile` and pass with the new one. The `e2e` assertion fails against `a42b086`'s `tests/e2e/run.py` and passes with the new one. `e2e`'s help text has no test: the Success Criterion 8 grep covers it. The output is recorded here (Success Criterion 1)
 - [ ] Every `Makefile` mutation in Success Criterion 2 fails its named test (each run, then restored), and so does any mutation `code-reviewer` adds
 - [ ] `test_secrets_blocks_a_gitleaksignore` and every other existing test pass unchanged. No other recipe's logic changes (Success Criterion 10)
 - [ ] `git grep -n 'macOS host' -- Makefile tests/e2e/run.py` finds no user-facing message (Success Criterion 8)
 
 **Verification:**
-- [ ] `make test`; `make check`
+- [ ] `make test`; `make check`, timed: within 30 s through the hook's form (Success Criterion 9), measured before the owner commit, so a slow test is fixed while the `Makefile` is still uncommitted
 - [ ] **(owner step)** Host check before the owner commit: a `tmp/` script runs `pytest -k "secrets or release or e2e"` from the working tree under GNU Make 3.81, then `make secrets-history` on this clone. It only reads
 - [ ] `security-auditor` reviews both targets (Success Criterion 11)
-- [ ] The owner commits `Makefile` alone with the handed-over command (as in Task 23: `git add Makefile && [ "$(git --no-replace-objects diff --cached --name-only)" = Makefile ] && make -f Makefile binaries secrets && git commit --no-verify -m …`). Then the agent commits `tests/test_checks.py` and `tests/e2e/run.py` through the hook
+- [ ] The owner commits `Makefile` alone with the handed-over command (as in Task 23: `git add Makefile && [ "$(git --no-replace-objects diff --cached --name-only)" = Makefile ] && make -f Makefile binaries secrets && git commit --no-verify -m …`). Then the agent commits `tests/test_checks.py`, `tests/e2e/run.py` and `CONSTRAINTS.md` through the hook
 
 **Dependencies:** None
 
-**Files likely touched:** `Makefile`, `tests/test_checks.py`, `tests/e2e/run.py`
+**Files likely touched:** `Makefile`, `tests/test_checks.py`, `tests/e2e/run.py`, `CONSTRAINTS.md`
 
 **Estimated scope:** L (two files of substance; it stays one task because the spec makes the `Makefile` one owner commit)
 
@@ -66,8 +68,9 @@ A change a user would notice gets its `CHANGELOG.md` line under `[Unreleased]` i
   - **`e2e`:** `ubuntu-24.04`, `timeout-minutes: 30`, `make setup` then `make e2e`;
   - every `make` call has the form `env -i PATH="$PATH" HOME="$HOME" make -f Makefile --no-print-directory <target>`.
 - **`CONSTRAINTS.md`:**
-  - the Secrets row gains both targets, with "CI" under Runs at;
-  - a new CI row reads as in New Behavior 7.
+  - the Secrets row gains "CI" under Runs at for both targets;
+  - a new CI row in "Where each check runs" reads as in New Behavior 7, with the jobs' timeouts as its Budget;
+  - the Coverage row's "CI" follows the owner's decision (Open Questions in `tasks/plan.md`): in CI `make cover` compares a clean checkout with HEAD and checks no lines. Noting it in the new CI row adds and goes through the hook; dropping "CI" from the Coverage row rewords a rule, so it is an owner commit, alone (CONSTRAINTS.md, Floor).
 
   This adds checks and removes none.
 
@@ -78,7 +81,7 @@ A change a user would notice gets its `CHANGELOG.md` line under `[Unreleased]` i
 
 **Verification:**
 - [ ] `make check`; `make shell` (the workflow has no sh files of its own, and the step scripts are reviewed by eye)
-- [ ] The owner commits `.github/workflows/check.yml` alone with the handed-over command. Then the agent commits `CONSTRAINTS.md` through the hook
+- [ ] The owner commits `.github/workflows/check.yml` alone, through the hook (no check blocks a commit holding only the workflow, confirmed with `make check` on the staged file first, so no `--no-verify`), with the handed-over command. The agent writes `CONSTRAINTS.md` only after that commit, then commits it through the hook
 
 **Dependencies:** 25
 
@@ -99,7 +102,8 @@ A change a user would notice gets its `CHANGELOG.md` line under `[Unreleased]` i
 ### Task 27: The `curl` install line
 
 **Description:**
-- **`tests/fake_curl.py` and a `fake_curl` fixture in `tests/conftest.py`.** The fake reads `fake_gh`'s state, logs to its own `argv.jsonl`, and matches each argv exactly (spec, Tests):
+- **Measure first:** with curl from the VM, what `releases/latest` of a public repository with no Release redirects to. The fake's no-release answer follows what GitHub does, not the guess; Task 32 checks it again after the switch.
+- **`tests/fake_curl.py` and a `fake_curl` fixture in `tests/conftest.py`.** The fixture takes `fake_gh` as a parameter, so the shared state shows where it's used. The fake reads `fake_gh`'s `latest` and `releases/`, keeps its `argv.jsonl` in its own folder (not `fake_gh`'s), and matches each argv exactly (spec, Tests). `fake_gh.py`'s docstring names `fake_curl` as a second reader of its state. `FakeGh.publish` in `tests/conftest.py` builds the tarball's top folder as `markitdown-converter-{tag}/`, keeping the tag's `v`, which GitHub drops (spec, What was shown): its `--prefix` drops the `v`, so the fake serves what GitHub serves, and the `gh` tests stay green (the line strips one top folder). README's Install sentence is left to Task 29:
   - the `releases/latest` call prints `<r>/releases/tag/<latest>`, or `<r>/releases` when no release is published;
   - the archive call writes the tarball to stdout. It fails with exit 22 for an unknown tag or under `FAKE_CURL_DOWNLOAD=fail`;
   - any other argv fails loudly.
@@ -118,7 +122,7 @@ A change a user would notice gets its `CHANGELOG.md` line under `[Unreleased]` i
 
 **Dependencies:** Checkpoint J
 
-**Files likely touched:** `tests/fake_curl.py`, `tests/conftest.py`, `tests/test_install.py`, `README.md`, `CHANGELOG.md`
+**Files likely touched:** `tests/fake_curl.py`, `tests/fake_gh.py` (docstring), `tests/conftest.py`, `tests/test_install.py`, `README.md`, `CHANGELOG.md`
 
 **Estimated scope:** M
 
@@ -160,6 +164,8 @@ A change a user would notice gets its `CHANGELOG.md` line under `[Unreleased]` i
 - **README, a Requirements section before Install** (New Behavior 2): platforms, the tools to use it, the tools to develop it, the first build's needs, and what doesn't convert. It replaces the requirement sentences in the opening paragraph and in Install.
 - **README, Development:**
   - contributors go to `CONTRIBUTING.md`, and `AGENTS.md` becomes "the owner's agent workflow";
+  - `make release`'s comment drops "on the macOS host" (Objective, item 3; line 81 already says it needs `gh` logged in);
+  - the Install sentence that calls `gh` logged in the way without a clone gives way to the Requirements section;
   - one sentence names the vendored agent tooling (New Behavior 3).
 - **`CHANGELOG.md` `[Unreleased]`, `### Added`:** "Requirements and supported platforms in the README".
 
@@ -171,7 +177,7 @@ A change a user would notice gets its `CHANGELOG.md` line under `[Unreleased]` i
 **Verification:**
 - [ ] `make check`; `claims-checker` on README against `Makefile`, `install`, `SPEC.md` and the cited pages
 
-**Dependencies:** Checkpoint J (README describes CI), 28 (README links to `CONTRIBUTING.md`, so it exists first)
+**Dependencies:** Checkpoint J (README describes CI), 27 (the Requirements name the `curl` line's tools and replace the Install sentence 27 edits), 28 (README links to `CONTRIBUTING.md`, so it exists first)
 
 **Files likely touched:** `README.md`, `CHANGELOG.md`
 
@@ -220,6 +226,7 @@ A change a user would notice gets its `CHANGELOG.md` line under `[Unreleased]` i
 
   The script runs no write on GitHub and no `make release`.
 - The agent reads `tmp/output.txt` and reports each finding. Any finding stops the switch, and the owner decides.
+- **The scan is the last thing before the switch:** any push after `tmp/pre-public.sh` ran (a fix for a finding included) means running it again.
 - **(owner step)** Step 5: the owner reviews the commit and tag messages, issues, PR descriptions and comments, Release notes and Actions run logs.
 - **(owner step)** The owner makes the repository public and turns on private vulnerability reporting.
 
