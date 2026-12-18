@@ -1,4 +1,4 @@
-"""End to end against real Docker, on the macOS host at SHIP (SPEC.md, Testing Strategy).
+"""End to end against real Docker, at SHIP and in CI (SPEC.md, Testing Strategy).
 
 Run by `make e2e` in a clone. It removes every dev image, so the first conversion builds one;
 then it converts every fixture through bin/convert-to-markdown with the sandbox on, checks that
@@ -125,8 +125,7 @@ def preflight() -> str:
     reachable = path is not None and run(path, "version").returncode == 0
     if not reachable:
         raise E2EError(
-            "Docker is not reachable: make e2e runs on the macOS host with Docker running"
-            " (nothing was changed)"
+            "Docker is not reachable: make e2e needs Docker running (nothing was changed)"
         )
     return repository
 

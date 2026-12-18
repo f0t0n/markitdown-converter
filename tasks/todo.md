@@ -37,17 +37,48 @@ A change a user would notice gets its `CHANGELOG.md` line under `[Unreleased]` i
 - **`CONSTRAINTS.md`, the Secrets row:** it names both targets and their commands, as the `Makefile`'s header requires each recipe to match its row (as Task 23 did). "CI" under Runs at waits for Task 26.
 - **`tests/e2e/run.py`:** the refusal reads `Docker is not reachable: make e2e needs Docker running`, and the docstring drops "macOS host" where it means "with Docker".
 
+Built 2026-12-18 (VM, git 2.53.0, gitleaks 8.30.1, GNU Make 4.4.1):
+- **Assumption 4, measured first** in a temp repo whose merge resolves a conflict by adding a token. `git log -1 -p` of the merge shows no diff. `gitleaks git --log-opts="--all"` → `no leaks found`; with `--all --diff-merges=first-parent` → `leaks found: 1`. So gitleaks passes the option through, and the option is needed.
+- **Red, slice 1** (the shared refusal and `secrets-range`): 11 of the 12 new tests failed with `No rule to make target 'secrets-range'`. "Fails without gitleaks" passed trivially, as it does for every target before its recipe exists.
+- **Green, slice 1:** `-k secrets` → 24 passed, the 12 existing `secrets` tests included, `test_secrets_blocks_a_gitleaksignore` unchanged.
+- **Red, slice 2** (`secrets-history` and the messages): all 6 history tests failed (`Nothing to be done for 'secrets-history'`; it was already in `.PHONY`). So did both `release` cases (old message) and both `e2e` cases (old `run.py` message). Each precondition (gitleaks alone exits 0 on an unreadable history, an unknown base or a missing blob; gitleaks alone misses the `-diff` and binary rows) held.
+- **Green, slice 2:** `-k "secrets or release_refuses_without or e2e_refuses"` → 34 passed.
+- **`make check`**, in the hook's form (`env -i PATH HOME make -f Makefile check`) → 346 passed (328 before), 8.9 s.
+- **Mutations**, each run, then restored (`Makefile` diff unchanged after the run), 10 of 10 caught:
+  - `secrets-range` without the `rev-parse --verify` on `BASE` → the unknown-base test fails;
+  - without the numstat refusal → both binary/`-diff` cases fail; without the git-failure refusal → the missing-blob test fails;
+  - its numstat without `--diff-merges=first-parent` → the binary-in-merge test fails; its scan without it → its token-in-merge test fails;
+  - `secrets-history` without the guard → the unreadable-history test fails; its scan without `--diff-merges=first-parent` → its token-in-merge test fails; without `--all` → the second-branch test fails;
+  - either target without `$(REFUSE_GITLEAKS_FILES)` → its `.gitleaks.toml` test fails.
+- **`code-reviewer`'s Required finding:** no test bound the new targets' isolation. It is fixed with tests parametrized over both targets: a `gitleaks:allow` marker, a global textconv driver hiding the token, and `GITLEAKS_CONFIG` pointing at an allow-all config, each asserting its precondition. Two more tests cover an unknown `HEAD`, and a binary added only in a merge resolution, which the history notice lists. Eight more mutations, each run, then restored, 8 of 8 caught:
+  - dropping `--ignore-gitleaks-allow`, the git config isolation or `env -u GITLEAKS_CONFIG…` from either target's gitleaks line;
+  - dropping the `rev-parse --verify` on `HEAD`;
+  - dropping `--diff-merges=first-parent` from the history guard.
+
+  The whole set was re-run: 18 of 18 caught. `make check` → 354 passed, 10.2 s.
+- **`security-auditor`** approved, with four Optional findings:
+  - **Taken: a shallow clone.** Git shows the oldest commit of a shallow clone as having no parent, so the scans read too little. In a depth-1 clone, both scans reported `no leaks found` for a token committed one commit back (red, measured). Both targets now refuse with `<target>: this clone is shallow…`, a stricter check than the spec asks for, inside the new targets only. Two tests were added, and the mutation that drops each refusal is caught: 20 of 20 in all. `make check` → 356 passed, 11.2 s.
+  - **Dropped: the shared refusal passes when `git ls-files` fails.** That is pre-existing, and fixing it changes `secrets`' behaviour, which Success Criterion 10 freezes. A git that broken also blocks the commit.
+  - **Dropped: global attribute files** (not covered by `GIT_CONFIG_GLOBAL`). They can only make `secrets-range` refuse, or `secrets-history` list a file. Task 31 has the owner confirm each listed path.
+  - **Dropped: `--all` skips a ref pointing straight at a blob or tree.** Only the owner can create one.
+- **Host check 1** (`tmp/b9-task25-host-check.sh`, 2026-12-18T15:02Z, GNU Make 3.81, git 2.54.0 (Apple Git-157), gitleaks 8.30.1, Darwin arm64): `-k "secrets or release or e2e"` → 68 passed. `make secrets-history` on this clone → 69 commits on every ref, `no leaks found`, no binary listed. It ran before the shallow refusal, so it is re-run.
+- **Host check 2** (the same script, 2026-12-18T15:06Z, the same tools), on the final working tree: `-k "secrets or release or e2e"` → 70 passed, the two shallow-clone tests included. `make secrets-history` → 69 commits, `no leaks found`, no binary listed.
+- `git grep -n 'macOS host' -- Makefile tests/e2e/run.py` → only `Makefile:18`, a comment on the owner's host and VM sharing the clone. `doctor`'s recipe holds no "host", so it is unchanged.
+- **Also measured for Task 31:** gitleaks 8.30.1 does not read commit messages. A token in two commit messages only, one of them on a commit with a clean file change, → `no leaks found`. Step 5's review of messages by eye is needed.
+
+Review: `code-reviewer` (one Required finding, fixed above) and `security-auditor` (approve). The owner's `Makefile` commit is `2af9cb2`.
+
 **Acceptance criteria:**
-- [ ] Every new test and the `release` message assertion fail against `a42b086`'s `Makefile` and pass with the new one. The `e2e` assertion fails against `a42b086`'s `tests/e2e/run.py` and passes with the new one. `e2e`'s help text has no test: the Success Criterion 8 grep covers it. The output is recorded here (Success Criterion 1)
-- [ ] Every `Makefile` mutation in Success Criterion 2 fails its named test (each run, then restored), and so does any mutation `code-reviewer` adds
-- [ ] `test_secrets_blocks_a_gitleaksignore` and every other existing test pass unchanged. No other recipe's logic changes (Success Criterion 10)
-- [ ] `git grep -n 'macOS host' -- Makefile tests/e2e/run.py` finds no user-facing message (Success Criterion 8)
+- [x] Every new test and the `release` message assertion fail against `a42b086`'s `Makefile` and pass with the new one. The `e2e` assertion fails against `a42b086`'s `tests/e2e/run.py` and passes with the new one. `e2e`'s help text has no test: the Success Criterion 8 grep covers it. The output is recorded here (Success Criterion 1)
+- [x] Every `Makefile` mutation in Success Criterion 2 fails its named test (each run, then restored), and so does any mutation `code-reviewer` adds
+- [x] `test_secrets_blocks_a_gitleaksignore` and every other existing test pass unchanged. No other recipe's logic changes (Success Criterion 10)
+- [x] `git grep -n 'macOS host' -- Makefile tests/e2e/run.py` finds no user-facing message (Success Criterion 8)
 
 **Verification:**
-- [ ] `make test`; `make check`, timed: within 30 s through the hook's form (Success Criterion 9), measured before the owner commit, so a slow test is fixed while the `Makefile` is still uncommitted
-- [ ] **(owner step)** Host check before the owner commit: a `tmp/` script runs `pytest -k "secrets or release or e2e"` from the working tree under GNU Make 3.81, then `make secrets-history` on this clone. It only reads
-- [ ] `security-auditor` reviews both targets (Success Criterion 11)
-- [ ] The owner commits `Makefile` alone with the handed-over command (as in Task 23: `git add Makefile && [ "$(git --no-replace-objects diff --cached --name-only)" = Makefile ] && make -f Makefile binaries secrets && git commit --no-verify -m …`). Then the agent commits `tests/test_checks.py`, `tests/e2e/run.py` and `CONSTRAINTS.md` through the hook
+- [x] `make test`; `make check`, timed: within 30 s through the hook's form (Success Criterion 9), measured before the owner commit, so a slow test is fixed while the `Makefile` is still uncommitted
+- [x] **(owner step)** Host check before the owner commit: a `tmp/` script runs `pytest -k "secrets or release or e2e"` from the working tree under GNU Make 3.81, then `make secrets-history` on this clone. It only reads
+- [x] `security-auditor` reviews both targets (Success Criterion 11)
+- [x] The owner commits `Makefile` alone with the handed-over command (as in Task 23: `git add Makefile && [ "$(git --no-replace-objects diff --cached --name-only)" = Makefile ] && make -f Makefile binaries secrets && git commit --no-verify -m …`). Then the agent commits `tests/test_checks.py`, `tests/e2e/run.py` and `CONSTRAINTS.md` through the hook
 
 **Dependencies:** None
 
@@ -66,11 +97,11 @@ A change a user would notice gets its `CHANGELOG.md` line under `[Unreleased]` i
   - checkout with `persist-credentials: false` and `fetch-depth: 0`;
   - **`check`:** a matrix of `ubuntu-24.04` and `macos-15`, `timeout-minutes: 20`. It installs the tools and verifies them against the hashes written into the file, then runs `make setup` and `make check`, then `make secrets-range` (PR, the SHAs through `env:`) or `make secrets-history` (push);
   - **`e2e`:** `ubuntu-24.04`, `timeout-minutes: 30`, `make setup` then `make e2e`;
-  - every `make` call has the form `env -i PATH="$PATH" HOME="$HOME" make -f Makefile --no-print-directory <target>`.
+  - every `make` call has the form `env -i PATH="$PATH" HOME="$HOME" make -f Makefile --no-print-directory <target>`. `env -i` drops the step's `env:` values, so `secrets-range` gets them in `env -i`'s own list (`env -i PATH="$PATH" HOME="$HOME" BASE="$BASE" HEAD="$HEAD" make …`), not as `make` arguments, which make would expand (`security-auditor`, Task 25).
 - **`CONSTRAINTS.md`:**
   - the Secrets row gains "CI" under Runs at for both targets;
   - a new CI row in "Where each check runs" reads as in New Behavior 7, with the jobs' timeouts as its Budget;
-  - the Coverage row's "CI" follows the owner's decision (Open Questions in `tasks/plan.md`): in CI `make cover` compares a clean checkout with HEAD and checks no lines. Noting it in the new CI row adds and goes through the hook; dropping "CI" from the Coverage row rewords a rule, so it is an owner commit, alone (CONSTRAINTS.md, Floor).
+  - the Coverage row stays as it is (the owner's decision of 2026-12-18). The new CI row says diff coverage runs only in the hook: in CI `make cover` compares a clean checkout with HEAD and checks no lines.
 
   This adds checks and removes none.
 
@@ -214,7 +245,7 @@ A change a user would notice gets its `CHANGELOG.md` line under `[Unreleased]` i
 ### Task 31: The pre-public host scan, then the owner makes the repository public
 
 **Description:**
-- **Measure first, in the VM:** does gitleaks 8.30.1 read commit messages? Commit a token-shaped string in a temp repo's message only, scan it, and record the result here. Step 5's review of messages relies on it.
+- **Measure first, in the VM:** does gitleaks 8.30.1 read commit messages? Commit a token-shaped string in a temp repo's message only, scan it, and record the result here. Step 5's review of messages relies on it. Measured 2026-12-18 during Task 25: it does not (`no leaks found`), so step 5 is the only check on messages.
 - **(owner step)** The agent writes `tmp/pre-public.sh`, which runs Success Criterion 7, steps 1–4, in order. It stops at the first failure:
   1. fetch the heads, the tags and `refs/pull/*`;
   2. `git cat-file -e` on every object ID `git ls-remote origin` prints;

@@ -47,7 +47,7 @@ Tasks 27–30 touch different files (README is shared by 27 and 29: 27 edits Ins
 Details, acceptance criteria and verification are in `tasks/todo.md`.
 
 ### Phase 1: The checks
-- [ ] Task 25: `REFUSE_GITLEAKS_FILES`, `make secrets-range`, `make secrets-history` and the generic messages (owner commit)
+- [x] Task 25: `REFUSE_GITLEAKS_FILES`, `make secrets-range`, `make secrets-history` and the generic messages (owner commit)
 - [ ] Task 26: the CI workflow (owner commit) and the `CONSTRAINTS.md` Secrets and CI rows
 
 ### Checkpoint J: The checks
@@ -82,5 +82,6 @@ Details, acceptance criteria and verification are in `tasks/todo.md`.
 
 ## Open Questions
 
-- **Task 25's size, to confirm.** It stays one task with one owner `Makefile` commit, as the approved spec requires (Commits), built in two slices inside the task. Two owner commits would need the owner to amend the spec first; `software-architect` recommends against it.
-- **The `CONSTRAINTS.md` Coverage row** lists "CI" under Runs at, but in CI `make cover` compares a clean checkout with HEAD and checks no lines, and the spec keeps diff coverage hook-only. Keep it, or say in the new CI row that diff coverage runs only in the hook? It is the owner's quality bar, so Task 26 waits for the answer.
+None. The owner settled both on 2026-12-18, approving the plan for `/agent-skills:build auto`:
+- **Task 25's size:** one task with one owner `Makefile` commit, as the spec requires, built in two slices inside the task.
+- **The `CONSTRAINTS.md` Coverage row** keeps "CI" under Runs at. The new CI row says that diff coverage runs only in the hook (in CI `make cover` compares a clean checkout with HEAD and checks no lines). That adds and goes through the hook.

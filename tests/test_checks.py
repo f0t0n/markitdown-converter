@@ -544,6 +544,390 @@ def test_secrets_fails_without_gitleaks(temp_repo: TempRepo, tmp_path: Path) -> 
     assert result.returncode != 0
 
 
+# make secrets-range and make secrets-history: gitleaks over commits, for CI and for the scan
+# before the repository turns public (SPEC-open-source.md, New Behavior 8). Both scan with
+# make secrets' isolation and refuse its .gitleaks* files.
+
+RANGE_BINARY_MESSAGE = (
+    "secrets-range: these are binary in the PR's commits, or in main merged into them, so"
+    " gitleaks can't read them; rebase onto main rather than merging it in"
+)
+
+
+def commit_file(repo: TempRepo, name: str, content: bytes, message: str) -> str:
+    """Commit `content` as `name` and return the new commit's id."""
+    (repo.path / name).write_bytes(content)
+    repo.git("add", name)
+    repo.git("commit", "-q", "-m", message)
+    return head(repo).strip()
+
+
+def merge_resolving_a_conflict_with(repo: TempRepo, name: str, content: bytes) -> str:
+    """Merge a side branch into main, both having changed `shared.txt`, and resolve the
+    conflict by also adding `name` with `content`, so only the merge commit holds it.
+    Return the merge commit's id."""
+    commit_file(repo, "shared.txt", b"base\n", "base")
+    repo.git("switch", "-q", "-c", "side")
+    commit_file(repo, "shared.txt", b"side\n", "side")
+    repo.git("switch", "-q", "main")
+    commit_file(repo, "shared.txt", b"main\n", "main")
+    conflict = repo.run(GIT, "merge", "-q", "side")
+    assert conflict.returncode != 0, "the merge no longer conflicts"
+    (repo.path / "shared.txt").write_text("resolved\n")
+    (repo.path / name).write_bytes(content)
+    repo.git("add", "shared.txt", name)
+    repo.git("commit", "-q", "--no-edit")
+    assert name not in repo.git("log", "-p", "--format=", "-1"), (
+        "git log -p now shows a merge's diff by default, so the merge test proves nothing"
+    )
+    return head(repo).strip()
+
+
+def secrets_range(
+    repo: TempRepo, base: str, head_rev: str, path: str
+) -> subprocess.CompletedProcess[str]:
+    return make(repo, "secrets-range", f"BASE={base}", f"HEAD={head_rev}", path=path)
+
+
+def gitleaks_alone(repo: TempRepo, path: str, log_opts: str) -> subprocess.CompletedProcess[str]:
+    """The scan line without the target's refusals, to show what gitleaks does on its own."""
+    command = (*SCAN[:7], "--redact", "--no-banner", "--ignore-gitleaks-allow")
+    return run_with(repo, repo.env(path) | NO_GLOBAL_CONFIG, *command, f"--log-opts={log_opts}")
+
+
+def test_secrets_range_finds_a_token_committed_in_the_range(
+    temp_repo: TempRepo, tmp_path: Path
+) -> None:
+    base = head(temp_repo).strip()
+    commit_file(temp_repo, "config.txt", f"token = {FAKE_TOKEN}\n".encode(), "token")
+    tip = commit_file(temp_repo, "notes.txt", b"plain text\n", "notes")
+
+    result = secrets_range(temp_repo, base, tip, tools_path(tmp_path))
+
+    assert_leak_found(result)
+
+
+def test_secrets_range_passes_a_clean_range(temp_repo: TempRepo, tmp_path: Path) -> None:
+    base = head(temp_repo).strip()
+    tip = commit_file(temp_repo, "notes.txt", b"plain text\n", "notes")
+
+    result = secrets_range(temp_repo, base, tip, tools_path(tmp_path))
+
+    assert result.returncode == 0, result.stderr
+
+
+def test_secrets_range_finds_a_token_added_only_in_a_merge_resolution(
+    temp_repo: TempRepo, tmp_path: Path
+) -> None:
+    base = head(temp_repo).strip()
+    merge = merge_resolving_a_conflict_with(
+        temp_repo, "config.txt", f"token = {FAKE_TOKEN}\n".encode()
+    )
+
+    result = secrets_range(temp_repo, base, merge, tools_path(tmp_path))
+
+    assert_leak_found(result)
+
+
+def test_secrets_range_refuses_a_base_that_is_not_a_commit_here(
+    temp_repo: TempRepo, tmp_path: Path
+) -> None:
+    unknown = "0123456789abcdef0123456789abcdef01234567"
+    tip = commit_file(temp_repo, "config.txt", f"token = {FAKE_TOKEN}\n".encode(), "token")
+    path = tools_path(tmp_path)
+    passed = gitleaks_alone(temp_repo, path, f"--diff-merges=first-parent {unknown}..{tip}")
+    assert passed.returncode == 0, "gitleaks no longer passes when its git call fails"
+
+    result = secrets_range(temp_repo, unknown, tip, path)
+
+    assert result.returncode != 0
+    assert f"secrets-range: {unknown} is not a commit in this clone" in result.stderr
+    assert FAKE_TOKEN not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("missing", ["BASE", "HEAD"])
+def test_secrets_range_refuses_without_base_or_head(
+    temp_repo: TempRepo, tmp_path: Path, missing: str
+) -> None:
+    revs = {"BASE": head(temp_repo).strip(), "HEAD": head(temp_repo).strip()}
+    del revs[missing]
+    args = [f"{name}={rev}" for name, rev in revs.items()]
+
+    result = make(temp_repo, "secrets-range", *args, path=tools_path(tmp_path))
+
+    assert result.returncode != 0
+    assert "secrets-range: set BASE=<rev> and HEAD=<rev>" in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("files", "hidden"),
+    [
+        ({"image.bin": BINARY}, "image.bin"),
+        (
+            {".gitattributes": b"*.txt -diff\n", "config.txt": f"token = {FAKE_TOKEN}\n".encode()},
+            "config.txt",
+        ),
+    ],
+    ids=["binary", "-diff hides a token"],
+)
+def test_secrets_range_refuses_what_gitleaks_cannot_read_in_the_range(
+    temp_repo: TempRepo, tmp_path: Path, files: dict[str, bytes], hidden: str
+) -> None:
+    base = head(temp_repo).strip()
+    for name, content in files.items():
+        commit_file(temp_repo, name, content, name)
+    tip = head(temp_repo).strip()
+    path = tools_path(tmp_path)
+    blind = gitleaks_alone(temp_repo, path, f"--diff-merges=first-parent {base}..{tip}")
+    assert blind.returncode == 0, "gitleaks now reads it, so the refusal proves nothing"
+
+    result = secrets_range(temp_repo, base, tip, path)
+
+    assert result.returncode != 0
+    assert RANGE_BINARY_MESSAGE in result.stderr, result.stderr
+    assert hidden in result.stderr
+    assert FAKE_TOKEN not in result.stdout + result.stderr
+
+
+def test_secrets_range_refuses_a_binary_added_only_in_a_merge_resolution(
+    temp_repo: TempRepo, tmp_path: Path
+) -> None:
+    base = head(temp_repo).strip()
+    merge = merge_resolving_a_conflict_with(temp_repo, "image.bin", BINARY)
+
+    result = secrets_range(temp_repo, base, merge, tools_path(tmp_path))
+
+    assert result.returncode != 0
+    assert RANGE_BINARY_MESSAGE in result.stderr, result.stderr
+    assert "image.bin" in result.stderr
+
+
+def remove_blob(repo: TempRepo, name: str) -> None:
+    """Delete the loose object of `name`'s blob at HEAD, as a broken or shallow clone lacks it."""
+    blob = repo.git("rev-parse", f"HEAD:{name}").strip()
+    path = repo.path / ".git" / "objects" / blob[:2] / blob[2:]
+    path.unlink()
+
+
+def test_secrets_range_refuses_when_git_cannot_read_the_range(
+    temp_repo: TempRepo, tmp_path: Path
+) -> None:
+    base = head(temp_repo).strip()
+    tip = commit_file(temp_repo, "config.txt", f"token = {FAKE_TOKEN}\n".encode(), "token")
+    remove_blob(temp_repo, "config.txt")
+    path = tools_path(tmp_path)
+    passed = gitleaks_alone(temp_repo, path, f"--diff-merges=first-parent {base}..{tip}")
+    assert passed.returncode == 0, "gitleaks no longer passes when its git call fails"
+
+    result = secrets_range(temp_repo, base, tip, path)
+
+    assert result.returncode != 0
+    assert "secrets-range: git cannot read the PR's commits without global config" in result.stderr
+    assert FAKE_TOKEN not in result.stdout + result.stderr
+
+
+def test_secrets_range_refuses_a_committed_gitleaks_toml(
+    temp_repo: TempRepo, tmp_path: Path
+) -> None:
+    base = head(temp_repo).strip()
+    tip = commit_file(temp_repo, ".gitleaks.toml", b"[allowlist]\n", "rules")
+
+    result = secrets_range(temp_repo, base, tip, tools_path(tmp_path))
+
+    assert result.returncode != 0
+    assert "secrets-range: .gitleaks.toml" in result.stderr, result.stderr
+    assert "would change or skip gitleaks' rules" in result.stderr
+
+
+def test_secrets_range_fails_without_gitleaks(temp_repo: TempRepo, tmp_path: Path) -> None:
+    base = head(temp_repo).strip()
+    tip = commit_file(temp_repo, "notes.txt", b"plain text\n", "notes")
+
+    result = secrets_range(temp_repo, base, tip, tools_path(tmp_path, without="gitleaks"))
+
+    assert result.returncode != 0
+
+
+def secrets_history(repo: TempRepo, path: str) -> subprocess.CompletedProcess[str]:
+    return make(repo, "secrets-history", path=path)
+
+
+def test_secrets_range_refuses_a_head_that_is_not_a_commit_here(
+    temp_repo: TempRepo, tmp_path: Path
+) -> None:
+    base = head(temp_repo).strip()
+    unknown = "0123456789abcdef0123456789abcdef01234567"
+
+    result = secrets_range(temp_repo, base, unknown, tools_path(tmp_path))
+
+    assert result.returncode != 0
+    assert f"secrets-range: {unknown} is not a commit in this clone" in result.stderr
+
+
+# Both commit scans keep make secrets' isolation: gitleaks:allow markers, global git config and
+# GITLEAKS_CONFIG can't switch them off. Each case runs against both targets.
+
+COMMIT_SCANS = ["secrets-range", "secrets-history"]
+
+
+def scan_commits(
+    repo: TempRepo, target: str, base: str, env: dict[str, str]
+) -> subprocess.CompletedProcess[str]:
+    """Run `target` under `env`, over base..HEAD for secrets-range."""
+    revs = [f"BASE={base}", f"HEAD={head(repo).strip()}"] if target == "secrets-range" else []
+    env = {k: v for k, v in env.items() if k not in {"MAKEFLAGS", "MFLAGS", "MAKELEVEL"}}
+    return run_with(repo, env, MAKE, "-f", "Makefile", "--no-print-directory", target, *revs)
+
+
+@pytest.mark.parametrize("target", COMMIT_SCANS)
+def test_commit_scans_refuse_a_shallow_clone(
+    temp_repo: TempRepo, tmp_path: Path, target: str
+) -> None:
+    commit_file(temp_repo, "config.txt", f"token = {FAKE_TOKEN}\n".encode(), "token")
+    commit_file(temp_repo, "config.txt", b"name = demo\n", "token removed")
+    shallow = TempRepo(tmp_path / "shallow", temp_repo.empty_config)
+    cloned = temp_repo.run(
+        GIT, "clone", "-q", "--depth", "1", temp_repo.path.as_uri(), "../shallow"
+    )
+    assert cloned.returncode == 0, cloned.stderr
+    tip = head(shallow).strip()
+
+    result = scan_commits(shallow, target, tip, shallow.env(tools_path(tmp_path)))
+
+    assert result.returncode != 0
+    assert f"{target}: this clone is shallow" in result.stderr, result.stderr
+
+
+@pytest.mark.parametrize("target", COMMIT_SCANS)
+def test_commit_scans_find_a_token_marked_gitleaks_allow(
+    temp_repo: TempRepo, tmp_path: Path, target: str
+) -> None:
+    base = head(temp_repo).strip()
+    commit_file(temp_repo, "config.txt", f"token = {FAKE_TOKEN}  # {ALLOW_MARKER}\n".encode(), "t")
+
+    result = scan_commits(temp_repo, target, base, temp_repo.env(tools_path(tmp_path)))
+
+    assert_leak_found(result)
+
+
+@pytest.mark.parametrize("target", COMMIT_SCANS)
+def test_commit_scans_find_a_token_a_global_textconv_driver_hides(
+    temp_repo: TempRepo, tmp_path: Path, target: str
+) -> None:
+    base = head(temp_repo).strip()
+    commit_file(temp_repo, "config.txt", f"token = {FAKE_TOKEN}\n".encode(), "token")
+    (temp_repo.path / ".git" / "info").mkdir(exist_ok=True)
+    (temp_repo.path / ".git" / "info" / "attributes").write_text("*.txt diff=hide\n")
+    temp_repo.empty_config.write_text(HIDING_DRIVER)
+    assert FAKE_TOKEN not in temp_repo.git("log", "-p", "--all"), "the driver no longer hides it"
+
+    result = scan_commits(temp_repo, target, base, temp_repo.env(tools_path(tmp_path)))
+
+    assert_leak_found(result)
+
+
+@pytest.mark.parametrize("target", COMMIT_SCANS)
+def test_commit_scans_ignore_a_gitleaks_config_variable(
+    temp_repo: TempRepo, tmp_path: Path, target: str
+) -> None:
+    base = head(temp_repo).strip()
+    commit_file(temp_repo, "config.txt", f"token = {FAKE_TOKEN}\n".encode(), "token")
+    allow_all = tmp_path / "allow-all.toml"
+    allow_all.write_text("[extend]\nuseDefault = true\n\n[allowlist]\npaths = ['''.*''']\n")
+    env = temp_repo.env(tools_path(tmp_path)) | {"GITLEAKS_CONFIG": str(allow_all)}
+    scan = ("gitleaks", "git", "--redact", "--no-banner", "--log-opts=--all")
+    assert run_with(temp_repo, env, *scan).returncode == 0, "the config no longer hides it"
+
+    result = scan_commits(temp_repo, target, base, env)
+
+    assert_leak_found(result)
+
+
+def test_secrets_history_finds_a_token_on_a_branch_other_than_main(
+    temp_repo: TempRepo, tmp_path: Path
+) -> None:
+    temp_repo.git("switch", "-q", "-c", "other")
+    commit_file(temp_repo, "config.txt", f"token = {FAKE_TOKEN}\n".encode(), "token")
+    temp_repo.git("switch", "-q", "main")
+
+    result = secrets_history(temp_repo, tools_path(tmp_path))
+
+    assert_leak_found(result)
+
+
+def test_secrets_history_finds_a_token_added_only_in_a_merge_resolution_on_main(
+    temp_repo: TempRepo, tmp_path: Path
+) -> None:
+    merge_resolving_a_conflict_with(temp_repo, "config.txt", f"token = {FAKE_TOKEN}\n".encode())
+    temp_repo.git("branch", "-q", "-D", "side")
+
+    result = secrets_history(temp_repo, tools_path(tmp_path))
+
+    assert_leak_found(result)
+
+
+def test_secrets_history_passes_a_clean_history_and_lists_its_binaries(
+    temp_repo: TempRepo, tmp_path: Path
+) -> None:
+    commit_file(temp_repo, "notes.txt", b"plain text\n", "notes")
+    commit_file(temp_repo, "image.bin", BINARY, "image")
+
+    result = secrets_history(temp_repo, tools_path(tmp_path))
+
+    assert result.returncode == 0, result.stderr
+    assert "secrets-history: binary in history, unread by gitleaks:" in result.stdout
+    assert "image.bin" in result.stdout
+    assert "notes.txt" not in result.stdout
+
+
+def test_secrets_history_lists_a_binary_added_only_in_a_merge_resolution(
+    temp_repo: TempRepo, tmp_path: Path
+) -> None:
+    merge_resolving_a_conflict_with(temp_repo, "image.bin", BINARY)
+
+    result = secrets_history(temp_repo, tools_path(tmp_path))
+
+    assert result.returncode == 0, result.stderr
+    assert "secrets-history: binary in history, unread by gitleaks:" in result.stdout
+    assert "image.bin" in result.stdout
+
+
+def test_secrets_history_refuses_when_git_cannot_read_the_history(
+    temp_repo: TempRepo, tmp_path: Path
+) -> None:
+    commit_file(temp_repo, "config.txt", f"token = {FAKE_TOKEN}\n".encode(), "token")
+    remove_blob(temp_repo, "config.txt")
+    path = tools_path(tmp_path)
+    passed = gitleaks_alone(temp_repo, path, "--all --diff-merges=first-parent")
+    assert passed.returncode == 0, "gitleaks no longer passes when its git call fails"
+
+    result = secrets_history(temp_repo, path)
+
+    assert result.returncode != 0
+    assert "secrets-history: git cannot read the history without global config" in result.stderr
+    assert FAKE_TOKEN not in result.stdout + result.stderr
+
+
+def test_secrets_history_refuses_a_committed_gitleaks_toml(
+    temp_repo: TempRepo, tmp_path: Path
+) -> None:
+    commit_file(temp_repo, ".gitleaks.toml", b"[allowlist]\n", "rules")
+
+    result = secrets_history(temp_repo, tools_path(tmp_path))
+
+    assert result.returncode != 0
+    assert "secrets-history: .gitleaks.toml" in result.stderr, result.stderr
+    assert "would change or skip gitleaks' rules" in result.stderr
+
+
+def test_secrets_history_fails_without_gitleaks(temp_repo: TempRepo, tmp_path: Path) -> None:
+    commit_file(temp_repo, "notes.txt", b"plain text\n", "notes")
+
+    result = secrets_history(temp_repo, tools_path(tmp_path, without="gitleaks"))
+
+    assert result.returncode != 0
+
+
 # make release-check
 
 DATED_CHANGELOG = """# Changelog
@@ -750,7 +1134,7 @@ def test_release_refuses_without_a_usable_gh_and_changes_nothing(
     result = make(releasable, "release", "V=1.0.0", path=path)
 
     assert result.returncode != 0
-    assert "release: run on the macOS host with gh logged in" in result.stderr
+    assert "release: needs gh installed and logged in (gh auth login)" in result.stderr
     assert releasable.git("tag", "--list") == ""
     assert "refs/tags/v1.0.0" not in origin_refs(releasable)
     assert fake_gh.calls() == ([] if gh == "missing" else [["auth", "status"]])
@@ -1128,7 +1512,8 @@ def test_make_e2e_refuses_without_a_reachable_docker_and_changes_nothing(
 
     assert result.returncode == MAKE_FAILED
     assert "e2e: error: Docker is not reachable" in result.stderr
-    assert "macOS host" in result.stderr
+    assert "Docker is not reachable: make e2e needs Docker running" in result.stderr
+    assert "macOS host" not in result.stderr
     assert fake_docker.calls() == ([["version"]] if with_docker else [])
     assert fake_docker.images() == sorted([OLD_DEV_IMAGE, *UNTOUCHED])
 
