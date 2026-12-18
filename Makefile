@@ -13,7 +13,7 @@ Makefile: ;
 # refs/replace/ ref could show a check, or an install, another object than the one committed.
 export GIT_NO_REPLACE_OBJECTS := 1
 
-.PHONY: help doctor setup build rebuild clean e2e install update uninstall staged binaries secrets shell lint types test cover check version release-check release-notes tag release
+.PHONY: help doctor setup build rebuild clean e2e install update uninstall staged binaries secrets secrets-range secrets-history shell lint types test cover check version release-check release-notes tag release
 
 # One venv per platform: the macOS host and the Linux VM share this clone, and each needs its own
 # binaries. --locked fails when uv.lock no longer matches pyproject.toml; --exact removes from the
@@ -85,10 +85,10 @@ uninstall: ## Host: run the installation's own uninstall (link, folder, regular 
 	@u="$$HOME/.local/share/convert-to-markdown/uninstall"; \
 	if [ -e "$$u" ]; then "$$u"; else echo "uninstall: not installed"; fi
 
-# The end-to-end run against real Docker (SPEC.md, Testing Strategy): on the macOS host, at SHIP.
-# It removes every dev image first, so the first conversion builds one; regular images are
-# untouched. Where Docker isn't reachable (the sbx VM) it refuses before changing anything.
-e2e: ## macOS host only: remove every dev image, then build and convert every fixture with real Docker
+# The end-to-end run against real Docker (SPEC.md, Testing Strategy): wherever Docker runs, at SHIP
+# and in CI. It removes every dev image first, so the first conversion builds one; regular images
+# are untouched. Where Docker isn't reachable (the sbx VM) it refuses before changing anything.
+e2e: ## needs Docker running: remove every dev image, then build and convert every fixture with real Docker
 	lib/run-python tests/e2e/run.py
 
 staged:
@@ -142,17 +142,20 @@ binaries: ## Staged binary diffs, whose text gitleaks never sees, and staged blo
 # any of them could switch the scan off, so only its default rules count. The test on disk is what
 # gitleaks opens (on macOS .GITLEAKSIGNORE opens as .gitleaksignore); git's icase match adds a
 # tracked one deleted from disk. GITLEAKS_CONFIG(_TOML) would replace the rules too.
+# A recipe line refusing those files: the first line of every gitleaks target, so one list of them.
+REFUSE_GITLEAKS_FILES = @found=$$(git ls-files --cached --others -- ':(icase).gitleaks.toml' ':(icase).gitleaksignore') && \
+	for name in .gitleaks.toml .gitleaksignore; do \
+	  if [ -e "$$name" ] || [ -L "$$name" ]; then found="$$found $$name"; fi; \
+	done; \
+	[ -z "$$found" ] || { \
+	  echo "$@: $$found would change or skip gitleaks' rules: remove them (changing the rules is an owner decision, CONSTRAINTS.md)" >&2; exit 1; }
+
 # Global and system git config can rewrite the diff gitleaks reads (a textconv driver, color), so
 # the scan reads neither; the repository's own config is trusted, like the hook. gitleaks passes
 # when its git call fails, so a guard first reads the index under the scan's config, and refuses a
 # path that config shows as binary (it can pick other attribute files than make binaries does).
 secrets: ## gitleaks on staged changes, default rules only (staged)
-	@found=$$(git ls-files --cached --others -- ':(icase).gitleaks.toml' ':(icase).gitleaksignore') && \
-	for name in .gitleaks.toml .gitleaksignore; do \
-	  if [ -e "$$name" ] || [ -L "$$name" ]; then found="$$found $$name"; fi; \
-	done; \
-	[ -z "$$found" ] || { \
-	  echo "secrets: $$found would change or skip gitleaks' rules: remove them (changing the rules is an owner decision, CONSTRAINTS.md)" >&2; exit 1; }
+	$(REFUSE_GITLEAKS_FILES)
 	@staged=$$(GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git diff --cached --numstat) || { \
 	  echo "secrets: git cannot read the staged changes without global config, so gitleaks would scan nothing" >&2; exit 1; }; \
 	binary=$$(printf '%s\n' "$$staged" | awk -F '\t' '$$1 == "-" { print $$3 }'); \
@@ -160,6 +163,45 @@ secrets: ## gitleaks on staged changes, default rules only (staged)
 	  printf '%s\n' "$$binary" >&2; \
 	  echo "secrets: without global config git shows these as binary, so gitleaks can't read them" >&2; exit 1; }
 	env -u GITLEAKS_CONFIG -u GITLEAKS_CONFIG_TOML GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 gitleaks git --pre-commit --staged --redact --no-banner --ignore-gitleaks-allow
+
+# A pull request's commits, BASE..HEAD (CI passes the PR's base and head SHAs), with secrets'
+# isolation. Each revision is resolved once, and only the resolved ids are read and scanned: an
+# unknown one makes gitleaks' git call fail, and gitleaks then passes. git log shows a merge no
+# diff by default, so both calls read each merge against its first parent: content added while
+# resolving a merge is read too. A binary row refuses: no hook ran on an outside PR, and a merge
+# of main would bring main's owner-committed binaries into the range, hence the rebase hint. Both
+# commit scans refuse a shallow clone: git shows its oldest commit as having no parent.
+secrets-range: ## gitleaks on the commits BASE..HEAD, merges against their first parent (CI: a PR)
+	$(REFUSE_GITLEAKS_FILES)
+	@[ -n "$$BASE" ] && [ -n "$$HEAD" ] || { \
+	  echo "secrets-range: set BASE=<rev> and HEAD=<rev>, the base and head commits of the range" >&2; exit 2; }; \
+	[ "$$(git rev-parse --is-shallow-repository)" = false ] || { \
+	  echo "secrets-range: this clone is shallow, so gitleaks would read its oldest commit as the whole tree and miss what came before: fetch the full history" >&2; exit 1; }; \
+	base=$$(git rev-parse -q --verify --end-of-options "$$BASE^{commit}") || { \
+	  echo "secrets-range: $$BASE is not a commit in this clone, so gitleaks would scan nothing" >&2; exit 1; }; \
+	head=$$(git rev-parse -q --verify --end-of-options "$$HEAD^{commit}") || { \
+	  echo "secrets-range: $$HEAD is not a commit in this clone, so gitleaks would scan nothing" >&2; exit 1; }; \
+	rows=$$(GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git log --numstat --format= --diff-merges=first-parent "$$base..$$head") || { \
+	  echo "secrets-range: git cannot read the PR's commits without global config, so gitleaks would scan nothing" >&2; exit 1; }; \
+	binary=$$(printf '%s\n' "$$rows" | awk -F '\t' '$$1 == "-" { print $$3 }' | sort -u); \
+	[ -z "$$binary" ] || { \
+	  printf '%s\n' "$$binary" >&2; \
+	  echo "secrets-range: these are binary in the PR's commits, or in main merged into them, so gitleaks can't read them; rebase onto main rather than merging it in" >&2; exit 1; }; \
+	env -u GITLEAKS_CONFIG -u GITLEAKS_CONFIG_TOML GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 gitleaks git --redact --no-banner --ignore-gitleaks-allow --log-opts="--diff-merges=first-parent $$base..$$head"
+
+# Every commit on every ref, merges against their first parent, with secrets' isolation: CI on each
+# push to main, and the owner before the repository turns public. The guard reads the same history
+# under the scan's config first, since gitleaks passes when its git call fails. Binaries are listed,
+# not refused: the owner's binary commits on main are allowed (CONSTRAINTS.md, Floor).
+secrets-history: ## gitleaks on every commit of every ref, merges against their first parent
+	$(REFUSE_GITLEAKS_FILES)
+	@[ "$$(git rev-parse --is-shallow-repository)" = false ] || { \
+	  echo "secrets-history: this clone is shallow, so gitleaks would read its oldest commit as the whole tree and miss what came before: fetch the full history" >&2; exit 1; }; \
+	rows=$$(GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git log --all --diff-merges=first-parent --numstat --format=) || { \
+	  echo "secrets-history: git cannot read the history without global config, so gitleaks would scan nothing" >&2; exit 1; }; \
+	binary=$$(printf '%s\n' "$$rows" | awk -F '\t' '$$1 == "-" { print $$3 }' | sort -u); \
+	[ -z "$$binary" ] || { echo "secrets-history: binary in history, unread by gitleaks:"; printf '%s\n' "$$binary"; }
+	env -u GITLEAKS_CONFIG -u GITLEAKS_CONFIG_TOML GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 gitleaks git --redact --no-banner --ignore-gitleaks-allow --log-opts="--all --diff-merges=first-parent"
 
 # --norc: a .shellcheckrc in a parent folder or HOME could disable rules, so only the defaults count.
 # Every tracked file whose first line is a /bin/sh shebang, outside the vendored tools (CONSTRAINTS.md,
@@ -227,7 +269,7 @@ tag: release-check ## Tag V on main as an annotated vX.Y.Z (local only: the owne
 release: ## Host: tag V if missing, push main and the tag together, publish the GitHub Release
 	$(CHECK_V)
 	@command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1 || { \
-	  echo "release: run on the macOS host with gh logged in" >&2; exit 1; }
+	  echo "release: needs gh installed and logged in (gh auth login)" >&2; exit 1; }
 	@if git rev-parse -q --verify "refs/tags/v$$V" >/dev/null; then \
 	  [ "$$(git rev-parse --abbrev-ref HEAD)" = main ] || { echo "release: releases are tagged on main" >&2; exit 1; }; \
 	  [ -z "$$(git status --porcelain)" ] || { echo "release: the working tree is not clean: commit or stash first" >&2; exit 1; }; \
