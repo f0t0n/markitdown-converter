@@ -1,0 +1,274 @@
+# Todo: anyone can install, use and contribute once the repository is public (backlog B9)
+
+Source spec: SPEC-open-source.md
+
+Each task in a `/agent-skills:build` run follows the same steps:
+
+1. Write a failing test first, then the code. The prose-only tasks have no test (spec, Tests): `claims-checker` checks them instead.
+2. Run `code-reviewer` and `security-auditor` on the diff.
+3. Make one commit.
+
+A change a user would notice gets its `CHANGELOG.md` line under `[Unreleased]` in the same commit (spec, New Behavior 12). This todo and `tasks/plan.md` are committed first, as their own docs commit, after `code-reviewer` and `security-auditor`.
+
+**(owner commit)** marks a task that changes a check's own file (`Makefile`, `.github/workflows/check.yml`). After review, the agent hands the owner the exact command to commit that file alone, waits until `git log -1 -- <file>` shows it, then commits the rest through the hook.
+
+**(owner step)** marks an action only the owner takes on the host or on GitHub: a `tmp/` script, a push, a repository setting, the switch to public, `make release`. The agent writes the script, and the owner reads it before running it. Each script writes `tmp/output.txt`, prints no environment variables, tokens or credentials, and never stashes, resets or checks out.
+
+## Phase 1: The checks
+
+### Task 25: `REFUSE_GITLEAKS_FILES`, `make secrets-range`, `make secrets-history` and the generic messages (owner commit)
+
+**Description:**
+- **Measure first:** in a temp repo, check that gitleaks 8.30.1 passes `--log-opts="--diff-merges=first-parent …"` through to git and finds a token added only in a merge's resolution (Assumption 4). Record the result here. If it doesn't, stop and take it to the owner.
+- **Write the tests, red first**, in `tests/test_checks.py`, in a temp repo as the `secrets` tests do (spec, Tests):
+  - nine for `secrets-range`;
+  - six for `secrets-history`;
+  - the two message assertions (`release:` at line ~753, `make e2e`'s `macOS host` at line ~1131).
+
+  Each scan-finding test also asserts that the token is not in the output. Each test whose failure mode is "gitleaks passes" first asserts that gitleaks alone exits 0 there.
+- **`Makefile` changes** (spec, New Behavior 8–9):
+  - `REFUSE_GITLEAKS_FILES` beside `CHECK_V`, with `$@` in its message. `secrets`' first recipe line becomes it, with the same text;
+  - `secrets-history`: the refusal, the `--all --diff-merges=first-parent` numstat guard with its binary notice, then gitleaks;
+  - `secrets-range BASE= HEAD=`: the refusal, `rev-parse --verify --end-of-options "<rev>^{commit}"` on each argument, the numstat refusal, then gitleaks on the resolved SHAs;
+  - both get `secrets`' isolation and flags, and go in `.PHONY`;
+  - `e2e`'s help and the `release` refusal take the spec's wording, and the comments above `e2e:` and `release:` drop "macOS host";
+  - `doctor`'s messages follow if any says "host" (today none does: `grep -n host` in its recipe confirms it at build time).
+- **`tests/e2e/run.py`:** the refusal reads `Docker is not reachable: make e2e needs Docker running`, and the docstring drops "macOS host" where it means "with Docker".
+
+**Acceptance criteria:**
+- [ ] Every new test and both changed message assertions fail against `a42b086`'s `Makefile` and pass with the new one. The output is recorded here (Success Criterion 1)
+- [ ] Every `Makefile` mutation in Success Criterion 2 fails its named test (each run, then restored), and so does any mutation `code-reviewer` adds
+- [ ] `test_secrets_blocks_a_gitleaksignore` and every other existing test pass unchanged. No other recipe's logic changes (Success Criterion 10)
+- [ ] `git grep -n 'macOS host' -- Makefile tests/e2e/run.py` finds no user-facing message (Success Criterion 8)
+
+**Verification:**
+- [ ] `make test`; `make check`
+- [ ] **(owner step)** Host check before the owner commit: a `tmp/` script runs `pytest -k "secrets or release or e2e"` from the working tree under GNU Make 3.81, then `make secrets-history` on this clone. It only reads
+- [ ] `security-auditor` reviews both targets (Success Criterion 11)
+- [ ] The owner commits `Makefile` alone with the handed-over command (as in Task 23: `git add Makefile && [ "$(git --no-replace-objects diff --cached --name-only)" = Makefile ] && make -f Makefile binaries secrets && git commit --no-verify -m …`). Then the agent commits `tests/test_checks.py` and `tests/e2e/run.py` through the hook
+
+**Dependencies:** None
+
+**Files likely touched:** `Makefile`, `tests/test_checks.py`, `tests/e2e/run.py`
+
+**Estimated scope:** L (two files of substance; it stays one task because the spec makes the `Makefile` one owner commit)
+
+### Task 26: The CI workflow (owner commit) and the `CONSTRAINTS.md` Secrets and CI rows
+
+**Description:**
+- **(owner step)** The agent writes a `tmp/` script and the owner runs it on the host. For gitleaks 8.30.1 (linux x64, darwin arm64) and the chosen shellcheck version (linux x86_64, darwin aarch64), it downloads the tarballs and prints their SHA-256 values. It also prints the commit SHAs of the `actions/checkout` and `astral-sh/setup-uv` release tags the workflow pins. The agent reads `tmp/output.txt`.
+- **`.github/workflows/check.yml`** (spec, New Behavior 7):
+  - triggers: `pull_request` and `push` to `main`;
+  - top-level `permissions: contents: read`, no secrets, no `pull_request_target`;
+  - actions pinned to full SHAs, each with its version in a comment;
+  - checkout with `persist-credentials: false` and `fetch-depth: 0`;
+  - **`check`:** a matrix of `ubuntu-24.04` and `macos-15`, `timeout-minutes: 20`. It installs the tools and verifies them against the hashes written into the file, then runs `make setup` and `make check`, then `make secrets-range` (PR, the SHAs through `env:`) or `make secrets-history` (push);
+  - **`e2e`:** `ubuntu-24.04`, `timeout-minutes: 30`, `make setup` then `make e2e`;
+  - every `make` call has the form `env -i PATH="$PATH" HOME="$HOME" make -f Makefile --no-print-directory <target>`.
+- **`CONSTRAINTS.md`:**
+  - the Secrets row gains both targets, with "CI" under Runs at;
+  - a new CI row reads as in New Behavior 7.
+
+  This adds checks and removes none.
+
+**Acceptance criteria:**
+- [ ] `security-auditor` confirms everything Success Criterion 6's third bullet lists: `contents: read`, no `pull_request_target`, no secrets, SHA-pinned actions, written tool hashes, the hook's `make` form, `persist-credentials: false`, the fixed runner labels, the base and head SHAs only through `env:`, and no `${{ }}` of PR-controlled data in a `run:` line
+- [ ] Only `actions/checkout` and `astral-sh/setup-uv` are used (Boundaries, Ask first)
+- [ ] `CONSTRAINTS.md`'s rows match the workflow and the `Makefile` targets word for word where they quote a command
+
+**Verification:**
+- [ ] `make check`; `make shell` (the workflow has no sh files of its own, and the step scripts are reviewed by eye)
+- [ ] The owner commits `.github/workflows/check.yml` alone with the handed-over command. Then the agent commits `CONSTRAINTS.md` through the hook
+
+**Dependencies:** 25
+
+**Files likely touched:** `.github/workflows/check.yml`, `CONSTRAINTS.md`
+
+**Estimated scope:** M
+
+### Checkpoint J: The checks
+- [ ] **(owner step)** The owner pushes `main`. On that push, `check` (ubuntu, macOS) and `e2e` pass (Success Criterion 6)
+- [ ] **(owner step)** The owner pushes a throwaway branch with a harmless change and opens a draft PR. `check` (ubuntu, macOS), `make secrets-range` with the PR's SHAs, and `e2e` pass (Success Criterion 6, the first PR). The owner closes it
+- [ ] **(owner step)** The owner pushes a second throwaway branch with a lint error. Its draft PR turns `check` red, then the owner closes it
+- [ ] Neither branch carries a token-shaped string: GitHub keeps every PR ref for good. The lint-error commit skips the hook (`--no-verify`), so before each push the owner runs `make -f Makefile secrets-range BASE=<main SHA> HEAD=<branch SHA>` and it passes
+- [ ] `make check` passes through the hook in the VM within 30 s (Success Criterion 9)
+- [ ] Review with the owner before Phase 2
+
+## Phase 2: Install and docs
+
+### Task 27: The `curl` install line
+
+**Description:**
+- **`tests/fake_curl.py` and a `fake_curl` fixture in `tests/conftest.py`.** The fake reads `fake_gh`'s state, logs to its own `argv.jsonl`, and matches each argv exactly (spec, Tests):
+  - the `releases/latest` call prints `<r>/releases/tag/<latest>`, or `<r>/releases` when no release is published;
+  - the archive call writes the tarball to stdout. It fails with exit 22 for an unknown tag or under `FAKE_CURL_DOWNLOAD=fail`;
+  - any other argv fails loudly.
+- **Five tests in `tests/test_install.py`, red first.** Each extracts the one README line holding `archive/refs/tags` and runs it with `sh -c`. They cover: install, update, a failed download then the `rm -r` hint, no release, and `v1.2.3-rc1`.
+- **README, Install:** the `curl` line, word for word as in New Behavior 1, goes first. The `gh` line stays below it as the alternative.
+- **`CHANGELOG.md` `[Unreleased]`, `### Added`:** "Install and update with one `curl` line, with no GitHub login (README, Install)".
+
+**Acceptance criteria:**
+- [ ] The five tests fail before the README line exists and pass after it. Each checks the installed state or the refusal line, and the exact calls (Success Criterion 1)
+- [ ] Replacing `grep -Eqx` with the glob `v[0-9]*.[0-9]*.[0-9]*` fails the `v1.2.3-rc1` test (Success Criterion 2)
+- [ ] README keeps exactly one `gh release download` line, and the `gh` tests pass unchanged (Success Criterion 10)
+
+**Verification:**
+- [ ] `make test`; `make check`
+- [ ] `security-auditor` reviews the line: protocols, including redirects in the curl that macOS and Ubuntu ship; the tag check before any write; tar extraction (Success Criterion 11)
+
+**Dependencies:** Checkpoint J
+
+**Files likely touched:** `tests/fake_curl.py`, `tests/conftest.py`, `tests/test_install.py`, `README.md`, `CHANGELOG.md`
+
+**Estimated scope:** M
+
+### Task 28: `CONTRIBUTING.md`, `SECURITY.md` and `AGENTS.md`'s outside-PR rule
+
+**Description:**
+- **`CONTRIBUTING.md`:** as in New Behavior 4. It covers:
+  - how to start, the setup, and what every PR needs;
+  - what CI runs, including that `e2e` can go red from upstream drift;
+  - the maintainer's approval of a first-time contributor's run;
+  - how a PR lands: squash-merged, and protected paths split out;
+  - what not to touch, the agents note, and the licence.
+- **`SECURITY.md`:** as in New Behavior 5, with private vulnerability reporting, the scope and the supported version. It has no email address.
+- **`AGENTS.md`:**
+  - the opening paragraph gains the contributors sentence;
+  - Workflow gains one bullet holding New Behavior 6: CI green is not sufficient, review from `main` on the fetched SHA, mutations become review comments, `--match-head-commit`, the protected paths, and no ruleset.
+
+  Nothing else changes (New Behavior 11).
+
+**Acceptance criteria:**
+- [ ] The three files read as in New Behavior 4–6 and 11 (Success Criterion 5)
+- [ ] `test_archive.py` passes with `RELEASE` unchanged: neither new file ships
+- [ ] No token or email address in any file (Boundaries, Never)
+- [ ] `claims-checker` finds the GitHub claims (the fork-PR approval default, private vulnerability reporting, `--match-head-commit`) supported by the cited pages
+
+**Verification:**
+- [ ] `make check`; `git diff a42b086 -- AGENTS.md` shows only the first paragraph and the new bullet
+
+**Dependencies:** Checkpoint J (CONTRIBUTING describes CI and `make secrets-range`)
+
+**Files likely touched:** `CONTRIBUTING.md`, `SECURITY.md`, `AGENTS.md`
+
+**Estimated scope:** M
+
+### Task 29: README Requirements and Development
+
+**Description:**
+- **Measure first:** what markitdown v0.1.10 gives for an image with no network and no LLM. Read upstream's image converter at the tag, and convert an image fixture with the dev image (`make e2e` or the CLI, via an **(owner step)** if Docker isn't in the VM). Then write the images sentence, or drop it.
+- **README, a Requirements section before Install** (New Behavior 2): platforms, the tools to use it, the tools to develop it, the first build's needs, and what doesn't convert. It replaces the requirement sentences in the opening paragraph and in Install.
+- **README, Development:**
+  - contributors go to `CONTRIBUTING.md`, and `AGENTS.md` becomes "the owner's agent workflow";
+  - one sentence names the vendored agent tooling (New Behavior 3).
+- **`CHANGELOG.md` `[Unreleased]`, `### Added`:** "Requirements and supported platforms in the README".
+
+**Acceptance criteria:**
+- [ ] README reads as in Success Criterion 3, with Intel macOS, arm64 Linux and WSL marked untested
+- [ ] No claim about a platform nobody has run, beyond "untested" (Boundaries, Ask first)
+- [ ] `claims-checker` finds every claim supported by a file, a measurement or a cited page
+
+**Verification:**
+- [ ] `make check`; `claims-checker` on README against `Makefile`, `install`, `SPEC.md` and the cited pages
+
+**Dependencies:** Checkpoint J (README describes CI), 28 (README links to `CONTRIBUTING.md`, so it exists first)
+
+**Files likely touched:** `README.md`, `CHANGELOG.md`
+
+**Estimated scope:** S
+
+### Task 30: `LICENSE` names Eugene Naydenov
+
+**Description:**
+- `LICENSE`: `Copyright (c) 2026 Eugene Naydenov`, still MIT. `ai-library/LICENSE` is not touched.
+- **`CHANGELOG.md` `[Unreleased]`, `### Changed`:** "The licence's copyright holder is Eugene Naydenov".
+
+**Acceptance criteria:**
+- [ ] `git grep -n 'f0t0n' -- LICENSE` finds nothing (Success Criterion 4)
+- [ ] The MIT text is otherwise unchanged
+
+**Verification:**
+- [ ] `make check`
+
+**Dependencies:** None (ordered here with the docs)
+
+**Files likely touched:** `LICENSE`, `CHANGELOG.md`
+
+**Estimated scope:** XS
+
+### Checkpoint K: Ready to go public
+- [ ] Success Criteria 1–5 and 8–10 are met
+- [ ] `git diff --stat a42b086..HEAD -- lib bin install uninstall .gitattributes .githooks pyproject.toml uv.lock routewise ai-library .claude` is empty (Success Criterion 10)
+- [ ] `make check` passes through the hook in the VM within 30 s (Success Criterion 9)
+- [ ] The owner pushes `main`, and CI is green on it
+- [ ] Review with the owner before Phase 3
+
+## Phase 3: Go public, then ship
+
+### Task 31: The pre-public host scan, then the owner makes the repository public
+
+**Description:**
+- **Measure first, in the VM:** does gitleaks 8.30.1 read commit messages? Commit a token-shaped string in a temp repo's message only, scan it, and record the result here. Step 5's review of messages relies on it.
+- **(owner step)** The agent writes `tmp/pre-public.sh`, which runs Success Criterion 7, steps 1–4, in order. It stops at the first failure:
+  1. fetch the heads, the tags and `refs/pull/*`;
+  2. `git cat-file -e` on every object ID `git ls-remote origin` prints;
+  3. `make secrets-history`, and its binary notice;
+  4. the `gh api --paginate` activity calls for `force_push` and `branch_deletion`:
+     - each `before` SHA is checked against `^[0-9a-f]{40}$` and passed after `--end-of-options`;
+     - the SHAs no fetched ref holds are scanned, if the clone has them, and printed otherwise after one `git fetch origin <sha>` attempt;
+     - the scan is first `git log --diff-merges=first-parent --numstat --format= <shas>` under the scan's config, stopping if git fails and listing binary rows, then gitleaks with `secrets-history`'s environment and flags, only `--log-opts` differing.
+
+  The script runs no write on GitHub and no `make release`.
+- The agent reads `tmp/output.txt` and reports each finding. Any finding stops the switch, and the owner decides.
+- **(owner step)** Step 5: the owner reviews the commit and tag messages, issues, PR descriptions and comments, Release notes and Actions run logs.
+- **(owner step)** The owner makes the repository public and turns on private vulnerability reporting.
+
+**Acceptance criteria:**
+- [ ] `tmp/output.txt` shows steps 1–4 clean, or every finding settled by the owner (Success Criterion 7)
+- [ ] The owner confirms each binary path listed in step 3's notice or step 4's numstat, since gitleaks can't read them
+- [ ] The owner confirms step 5, the switch and private vulnerability reporting
+
+**Verification:**
+- [ ] `security-auditor` reviews `tmp/pre-public.sh` before the owner runs it: no credential printed, the SHA check before use, step 4's numstat guard and isolated environment, and read-only apart from the fetches
+
+**Dependencies:** Checkpoint K
+
+**Files likely touched:** `tmp/pre-public.sh` (gitignored, not committed)
+
+**Estimated scope:** S
+
+### Task 32: The post-public check, then fold the spec and release v0.2.0
+
+**Description:**
+- **(owner step)** A `tmp/` host check, which reads only, apart from the install (Success Criterion 7, After):
+  - the README `curl` line, run verbatim, installs v0.1.1 on the Mac, and a re-run reports `installed v0.1.1 (was v0.1.1)` with no build;
+  - the same line works in a throwaway Linux container with Docker;
+  - `releases/latest` and the tag tarball answer without login;
+  - a public repository of the owner's with no Release redirects `releases/latest` to `/releases`. If it doesn't, the fake and test 4 follow what it does, as a fix before the release.
+- **Fold** (Success Criterion 12):
+  - `SPEC.md`: Decision 11 gains path C; Install gets its table row and README line; Commands gets the targets; Testing Strategy and Out of Scope are updated;
+  - `SPEC-open-source.md`: `Status: implemented`;
+  - `tasks/backlog.md`: row B9 is removed;
+  - `CHANGELOG.md`: `[Unreleased]` becomes `## [0.2.0] - <date>`, with a fresh empty `[Unreleased]` above it.
+- `make release-check V=0.2.0`, then `make tag V=0.2.0`. The agent hands over the printed command.
+- **(owner step)** `make release V=0.2.0`, then the README `curl` line on the Mac installs v0.2.0.
+
+**Acceptance criteria:**
+- [ ] The post-public check passes, or the fake is fixed to match GitHub first
+- [ ] `SPEC.md`, `tasks/backlog.md` and `SPEC-open-source.md` read as in Success Criterion 12. `git grep -n 'B9' -- SPEC.md README.md CONSTRAINTS.md tasks/backlog.md` finds nothing
+- [ ] v0.2.0 is a GitHub Release, and the `curl` line installs it on the host
+
+**Verification:**
+- [ ] `make check`; `make release-check V=0.2.0`
+- [ ] `claims-checker` checks the `SPEC.md` changes against the `Makefile`, README and tests
+
+**Dependencies:** 31
+
+**Files likely touched:** `SPEC.md`, `SPEC-open-source.md`, `tasks/backlog.md`, `CHANGELOG.md`
+
+**Estimated scope:** M
+
+### Checkpoint L: Complete
+- [ ] All Success Criteria 1–12 of SPEC-open-source.md are met
+- [ ] `make check` passes through the hook in the VM within 30 s
+- [ ] Review with the owner. The commit that records the owner's approval `git mv`s `tasks/plan.md` and `tasks/todo.md` into `tasks/done/open-source/`
