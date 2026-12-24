@@ -26,7 +26,7 @@ This file is the quality bar for every change. Read it before writing code. **Ne
 | Format | no diff | `ruff format --check` (`make lint`) | edit, commit, CI |
 | Complexity | per function: cyclomatic ≤ 8, branches ≤ 8, statements ≤ 30, args ≤ 5, returns ≤ 4 | `ruff check` (C901, PLR0911–PLR0915; limits in `pyproject.toml`) (`make lint`) | edit, commit, CI |
 | Types | 0 errors, strict | `pyright` (strict, Python 3.11) (`make types`) | edit, commit, CI |
-| Tests | 0 failures | `pytest -n 4 --cov --cov-report=xml:coverage.xml` (`make test`, 4 workers: pytest-xdist) | commit, CI |
+| Tests | 0 failures | `pytest -n auto --cov --cov-report=xml:coverage.xml` (`make test`, one worker per CPU: pytest-xdist) | commit, CI |
 | Coverage | ≥ 90% of changed lines, branch coverage on `lib/` | `diff-cover coverage.xml --compare-branch=HEAD --fail-under=90` (`make cover`) | commit, `/agent-skills:test`, CI |
 | Release | semver `vX.Y.Z` on `main`, clean tree, new tag, a dated non-empty `CHANGELOG.md` section | `make release-check V=X.Y.Z` (also run by `make tag` and `make release`) | `/agent-skills:ship` |
 | Hook duration | ≤ 30 s for the full pre-commit run where agents commit (the sbx Linux VM) | `time git commit` at each checkpoint | checkpoint |
