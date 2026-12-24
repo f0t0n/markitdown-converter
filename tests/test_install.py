@@ -1095,8 +1095,9 @@ def test_make_uninstall_with_nothing_installed_exits_0(
     assert fake_docker.calls() == []
 
 
-# install.sh (SPEC-v0.3.0.md), piped into sh as README's command does. Most tests serve a release
-# whose `install` is a stand-in script, since they check only what install.sh itself does.
+# install.sh (SPEC.md, Install, update, uninstall), piped into sh as README's command does. Most
+# tests serve a release whose `install` is a stand-in script, since they check only what install.sh
+# itself does.
 
 REPO_URL = "https://github.com/f0t0n/markitdown-converter"
 LATEST_CALL = [
@@ -1104,7 +1105,7 @@ LATEST_CALL = [
     f"{REPO_URL}/releases/latest",
 ]
 SCRIPT_URL = "https://raw.githubusercontent.com/f0t0n/markitdown-converter/main/install.sh"
-README_COMMAND_LIMIT = 100  # characters (SPEC-v0.3.0.md, Success Criterion 1)
+README_COMMAND_LIMIT = 100  # characters (SPEC.md, Success Criterion 20)
 
 INSTALL_SH = PROJECT / "install.sh"
 INSTALL_SH_ERROR = "convert-to-markdown install: error:"

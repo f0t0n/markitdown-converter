@@ -4,6 +4,8 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-24
+
 ### Added
 
 - `install.sh`, and one short command to install or update: `curl -fsSL https://raw.githubusercontent.com/f0t0n/markitdown-converter/main/install.sh | sh`. After a failed or interrupted download, the same command works again with nothing to clean up. The longer `curl` line from 0.2.0 keeps working.

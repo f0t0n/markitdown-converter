@@ -1,6 +1,7 @@
 #!/bin/sh
-# Installs or updates convert-to-markdown (SPEC-v0.3.0.md): downloads the newest release and hands
-# over to that release's own installer. No GitHub login, no sudo, no options.
+# Installs or updates convert-to-markdown (SPEC.md, Install, update, uninstall): downloads the
+# newest release and hands over to that release's own installer. No GitHub login, no sudo, no
+# options.
 # README's install command runs this from main, so a push here is live at once, and this address
 # must keep working: never move or rename this file.
 set -eu

@@ -1,6 +1,6 @@
 # Spec Delta: a short install command (v0.3.0)
 
-Status: approved by the owner 2026-12-24. Made more precise the same day after `software-architect`, `security-auditor` and `code-reviewer` (no Critical finding; the command and the design are unchanged)
+Status: implemented 2026-12-24 (v0.3.0; folded into `SPEC.md`). Approved by the owner 2026-12-24. Made more precise the same day after `software-architect`, `security-auditor` and `code-reviewer` (no Critical finding; the command and the design are unchanged)
 
 ## Objective
 
