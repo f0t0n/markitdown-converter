@@ -7,6 +7,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 ### Added
 
 - Install and update with one `curl` line, with no GitHub login (README, Install).
+- Requirements and supported platforms in the README.
 
 ## [0.1.1] - 2026-12-14
 

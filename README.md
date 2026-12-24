@@ -1,6 +1,6 @@
 # markitdown-converter
 
-`convert-to-markdown` converts one document (PDF, Word, PowerPoint, Excel, HTML, CSV, JSON, XML, EPUB, ZIP, ...) to Markdown with [markitdown](https://github.com/microsoft/markitdown) 0.1.10. markitdown runs in a sandboxed Docker container with no network, so only Docker and Python 3.11 or newer are needed on the machine. It is a standalone tool: install it, or clone it to work on it; it is not a library to add to other projects.
+`convert-to-markdown` converts one document (PDF, Word, PowerPoint, Excel, HTML, CSV, JSON, XML, EPUB, ZIP, ...) to Markdown with [markitdown](https://github.com/microsoft/markitdown) 0.1.10. markitdown runs in a sandboxed Docker container with no network. It is a standalone tool: install it, or clone it to work on it; it is not a library to add to other projects.
 
 ```sh
 convert-to-markdown report.pdf                  # writes report.md beside it and prints its path
@@ -11,11 +11,32 @@ convert-to-markdown --keep-data-uris deck.pptx  # keeps the images embedded in t
 convert-to-markdown --prepare                   # builds the image if it is missing (before a batch)
 ```
 
-The first conversion builds the image from markitdown's own Dockerfile: it takes a few minutes and about 1 GB of disk, and needs GitHub and PyPI. Later runs reuse it. `convert-to-markdown --help` gives every option, the formats, the output path rules, the exit codes and what goes to stdout and stderr.
+The first conversion builds the image from markitdown's own Dockerfile, and later runs reuse it. `convert-to-markdown --help` gives every option, the formats, the output path rules, the exit codes and what goes to stdout and stderr.
+
+## Requirements
+
+To use it, you need:
+
+- **Docker, running.** On Linux, your user must be able to run `docker` without `sudo`: with Docker in [rootless mode](https://docs.docker.com/engine/security/rootless/), or through the `docker` group, which [gives that user root-level access](https://docs.docker.com/engine/install/linux-postinstall/) to the machine. The tool calls only the `docker` command; Docker-compatible runtimes (Colima, OrbStack, Podman) are untested.
+- **Python 3.11 or newer,** or [uv](https://docs.astral.sh/uv/), which finds or installs one.
+- **To install:** `curl`, `tar` and `grep`; or `tar` and the [GitHub CLI](https://cli.github.com/) (`gh`), logged in; or `git`, GNU `make`, `tar` and `grep`, from a clone.
+- **For the first build of the image:** a network connection to Docker Hub, Debian's package servers, GitHub and PyPI, a few minutes, and about 1 GB of disk. After that, converting needs no network.
+
+To work on it, you need a few more tools: see [Development](#development).
+
+| Platform | Status |
+|---|---|
+| macOS on Apple Silicon, with Docker Desktop | Tested end to end; CI also runs the checks on it, without Docker |
+| Linux on x86_64 | Tested by CI, conversions with real Docker included |
+| macOS on Intel, Linux on arm64 | Should work; untested |
+| Windows, inside WSL 2 with Docker | Untested. Outside WSL it isn't supported |
+
+What it doesn't convert:
+
+- **Audio:** transcribing it needs a web service, and the container has no network.
+- **The content of images:** a JPEG or PNG gives only its metadata, such as its size, title and date. There is no text recognition and no description.
 
 ## Install
-
-You need Docker, Python 3.11 or newer (or [uv](https://docs.astral.sh/uv/), which finds or installs one), and either the [GitHub CLI](https://cli.github.com/) logged in (`gh auth login`) or a clone of this repository.
 
 Without a clone, run this line (it downloads the newest release with `curl`, with no GitHub login):
 
@@ -52,7 +73,7 @@ make rebuild                         # rebuild it from scratch, then remove olde
 make clean                           # remove every dev image
 ```
 
-To run the checks, you need:
+To contribute, start at [`CONTRIBUTING.md`](CONTRIBUTING.md). To run the checks, you need:
 
 - `git` and GNU `make`;
 - [gitleaks](https://github.com/gitleaks/gitleaks) 8.30 or newer, for the secrets check;
@@ -68,9 +89,11 @@ make setup                            # the dev tools, in a venv per platform (.
 make                                  # lists every target
 ```
 
-The pre-commit hook runs `make check`: it refuses staged binary files and secrets, runs shellcheck, lint, format, types and the tests, requires 90% coverage of the changed lines, and makes sure what is checked is what gets committed (no untracked files, no unstaged edits). `CONSTRAINTS.md` lists every check and its threshold.
+The pre-commit hook runs `make check`: it refuses staged binary files and secrets, runs shellcheck, lint, format, types and the tests, requires 90% coverage of the changed lines, and makes sure what is checked is what gets committed (no untracked files, no unstaged edits). `CONSTRAINTS.md` lists the checks and their thresholds.
 
-Work follows the [agent-skills](https://github.com/addyosmani/agent-skills) lifecycle (spec, plan, build, test, review, ship). `AGENTS.md` has the rules, for people and coding agents alike. The work plan lives in `tasks/`: the active spec's `plan.md` and `todo.md`, finished ones in `tasks/done/`, and known issues in `tasks/backlog.md`.
+Work follows the [agent-skills](https://github.com/addyosmani/agent-skills) lifecycle (spec, plan, build, test, review, ship). `AGENTS.md` is the owner's agent workflow. The work plan lives in `tasks/`: the active spec's `plan.md` and `todo.md`, finished ones in `tasks/done/`, and known issues in `tasks/backlog.md`.
+
+`routewise/`, `ai-library/`, `.claude/`, `ROUTING-BINDING.md` and `logs/` are the tooling the owner's coding agents use: you don't need it to use the tool or to contribute, and it is never edited by hand.
 
 ## Releases
 
@@ -81,7 +104,7 @@ make version                       # the nearest release tag behind HEAD
 make release-check V=X.Y.Z         # ready to tag? semver, main, clean tree, newer version, changelog section
 make tag V=X.Y.Z                   # tag locally and print the command that publishes it
 make -s release-notes V=X.Y.Z      # the version's changelog section, used as the Release notes
-make release V=X.Y.Z               # on the macOS host: tag if missing, push main and the tag, create the GitHub Release
+make release V=X.Y.Z               # tag if missing, push main and the tag, create the GitHub Release
 ```
 
 `make release` needs [`gh`](https://cli.github.com/) logged in (`gh auth login`). It pushes `main` and the tag together or neither, reads the notes before calling `gh` and refuses empty ones, and checks each step before doing it, so after a failure, running it again finishes the job.

@@ -56,7 +56,7 @@ Details, acceptance criteria and verification are in `tasks/todo.md`.
 ### Phase 2: Install and docs
 - [x] Task 27: the `curl` install line, with `fake_curl` and five tests
 - [x] Task 28: `CONTRIBUTING.md`, `SECURITY.md` and `AGENTS.md`'s outside-PR rule
-- [ ] Task 29: README Requirements and Development
+- [x] Task 29: README Requirements and Development
 - [ ] Task 30: `LICENSE` names Eugene Naydenov
 
 ### Checkpoint K: Ready to go public

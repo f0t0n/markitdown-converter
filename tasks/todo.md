@@ -240,18 +240,25 @@ The owner's workflow commit is `225014d`, made through the hook (356 passed).
 - **`CHANGELOG.md` `[Unreleased]`, `### Added`:** "Requirements and supported platforms in the README".
 
 **Acceptance criteria:**
-- [ ] README reads as in Success Criterion 3, with Intel macOS, arm64 Linux and WSL marked untested
-- [ ] No claim about a platform nobody has run, beyond "untested" (Boundaries, Ask first)
-- [ ] `claims-checker` finds every claim supported by a file, a measurement or a cited page
+- [x] README reads as in Success Criterion 3, with Intel macOS, arm64 Linux and WSL marked untested
+- [x] No claim about a platform nobody has run, beyond "untested" (Boundaries, Ask first)
+- [x] `claims-checker` finds every claim supported by a file, a measurement or a cited page
 
 **Verification:**
-- [ ] `make check`; `claims-checker` on README against `Makefile`, `install`, `SPEC.md` and the cited pages
+- [x] `make check`; `claims-checker` on README against `Makefile`, `install`, `SPEC.md` and the cited pages
 
 **Dependencies:** Checkpoint J (README describes CI), 27 (the Requirements name the `curl` line's tools and replace the Install sentence 27 edits), 28 (README links to `CONTRIBUTING.md`, so it exists first)
 
 **Files likely touched:** `README.md`, `CHANGELOG.md`
 
 **Estimated scope:** S
+
+**Evidence (2026-12-24, VM):**
+- **Images, measured first** in upstream's source at `v0.1.10`: `_image_converter.py` writes only the fields it finds of a fixed list (`ImageSize`, `Title`, `DateTimeOriginal`, ...) and adds a description only with an `llm_client`, which this tool never sets; it holds no OCR. The `Dockerfile` installs exiftool. The VM can't reach Docker, so the real conversion is CI's `make e2e`, which converts `pixel.png`. No owner step was needed.
+- **`code-reviewer`, one Required finding, fixed:** Requirements didn't lead to the tools for developing (Success Criterion 3); it now points to Development, the list's one home.
+- **`security-auditor`:** approve; its Optional finding is taken: README says the `docker` group gives root-level access.
+- **`claims-checker`:** 30 claims. Fixed: the audio reason (SpeechRecognition bundles a `flac` for x86_64 Linux, so "the image lacks `flac`" holds only on arm64; transcription needs a web service on both), `docker` without `sudo`, `grep` for a clone's install, and "every check". Left, older than this task and harmless: `--help` and `SPEC.md` still give the `flac` reason (`lib/` must not change here, Success Criterion 10); the wording on pushed tags, on which images uninstall removes, and on gitleaks 8.30 as the minimum.
+- `make check`: 361 passed.
 
 ### Task 30: `LICENSE` names Eugene Naydenov
 
