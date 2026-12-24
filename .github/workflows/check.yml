@@ -16,22 +16,10 @@ permissions:
 
 jobs:
   check:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # ubuntu for Linux; macos-15 (arm64) for the BSD tools and GNU Make 3.81.
-          - os: ubuntu-24.04
-            gitleaks: gitleaks_8.30.1_linux_x64.tar.gz
-            gitleaks_sha256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
-            shellcheck: shellcheck-v0.11.0.linux.x86_64.tar.xz
-            shellcheck_sha256: 8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198
-          - os: macos-15
-            gitleaks: gitleaks_8.30.1_darwin_arm64.tar.gz
-            gitleaks_sha256: b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5
-            shellcheck: shellcheck-v0.11.0.darwin.aarch64.tar.xz
-            shellcheck_sha256: 56affdd8de5527894dca6dc3d7e0a99a873b0f004d7aabc30ae407d3f48b0a79
-    runs-on: ${{ matrix.os }}
+    # No macOS job: GitHub's macOS runners often never start
+    # (https://github.com/actions/runner-images/issues/15291). The owner runs make check and
+    # make e2e on a Mac instead (CONSTRAINTS.md, SHIP row).
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -44,12 +32,12 @@ jobs:
           version: "0.13.4"
           enable-cache: false
 
-      - name: Install gitleaks 8.30.1 and shellcheck 0.11.0, checked against the hashes above
+      - name: Install gitleaks 8.30.1 and shellcheck 0.11.0, checked against the hashes below
         env:
-          GITLEAKS: ${{ matrix.gitleaks }}
-          GITLEAKS_SHA256: ${{ matrix.gitleaks_sha256 }}
-          SHELLCHECK: ${{ matrix.shellcheck }}
-          SHELLCHECK_SHA256: ${{ matrix.shellcheck_sha256 }}
+          GITLEAKS: gitleaks_8.30.1_linux_x64.tar.gz
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+          SHELLCHECK: shellcheck-v0.11.0.linux.x86_64.tar.xz
+          SHELLCHECK_SHA256: 8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198
         run: |
           set -eu
           cd "$RUNNER_TEMP"
@@ -83,8 +71,8 @@ jobs:
         run: env -i PATH="$PATH" HOME="$HOME" make -f Makefile --no-print-directory check
 
   e2e:
-    # GitHub's macOS runners can't run Docker, so the end-to-end run is ubuntu's only. It needs the
-    # network, and a red run can come from upstream's unpinned dependencies (SPEC.md, Decision 5).
+    # It needs the network, and a red run can come from upstream's unpinned dependencies
+    # (SPEC.md, Decision 5).
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:

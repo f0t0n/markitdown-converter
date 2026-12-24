@@ -45,8 +45,8 @@ This file is the quality bar for every change. Read it before writing code. **Ne
 | BUILD | `/agent-skills:build` (after each edit) | lint and types on the changed files | a few seconds |
 | VERIFY | `/agent-skills:test` | the full test suite plus coverage on changed lines | ≤ 90 s where agents commit |
 | REVIEW | before each task commit | `code-reviewer` + `security-auditor` on the diff, then the full pre-commit hook | hook ≤ 30 s where agents commit |
-| CI | `.github/workflows/check.yml`, on every PR and every push to `main` | on ubuntu-24.04 and macos-15, first `make secrets-range` (PR) or `make secrets-history` (push), before any of the PR's code runs, then `make check`; `make e2e` on ubuntu-24.04. Diff coverage runs only in the hook: in CI `make cover` (part of `make check`, so the Coverage row lists CI) compares a clean checkout with HEAD and checks no lines | `check` 20 min, `e2e` 30 min (the jobs' timeouts) |
-| SHIP | `/agent-skills:ship` | everything, plus the tests on the macOS host, then `make tag V=X.Y.Z`; the owner then runs `make release V=X.Y.Z` on the host | no limit |
+| CI | `.github/workflows/check.yml`, on every PR and every push to `main` | on ubuntu-24.04, first `make secrets-range` (PR) or `make secrets-history` (push), before any of the PR's code runs, then `make check`; `make e2e` in its own job. No macOS job: GitHub's macOS runners often never start ([runner-images#15291](https://github.com/actions/runner-images/issues/15291)), so macOS is checked on the owner's Mac (SHIP row). Diff coverage runs only in the hook: in CI `make cover` (part of `make check`, so the Coverage row lists CI) compares a clean checkout with HEAD and checks no lines | `check` 20 min, `e2e` 30 min (the jobs' timeouts) |
+| SHIP | `/agent-skills:ship` | everything, plus `make check` and `make e2e` on the owner's Mac, on the `main` commit to be tagged: nothing else checks macOS. Then `make tag V=X.Y.Z`; the owner then runs `make release V=X.Y.Z` on the host | no limit |
 
 ## Exceptions
 
