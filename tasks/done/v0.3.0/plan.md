@@ -11,7 +11,7 @@ Approved by the owner 2026-12-24. Three tasks, one commit each, after `code-revi
 - [x] Task 35: fold the spec, prove the command for real, release v0.3.0
 
 ### Checkpoint M: Complete
-- [ ] Success Criteria 1–7 are met, the owner approves, and the plan and todo move to `tasks/done/v0.3.0/`
+- [x] Success Criteria 1–7 are met, the owner approves (2026-12-24), and the plan and todo move to `tasks/done/v0.3.0/`
 
 ## Risks
 
