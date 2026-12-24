@@ -63,11 +63,11 @@ Details, acceptance criteria and verification are in `tasks/todo.md`.
 - [x] Success Criteria 1–5 and 8–10 are met, and the owner approves (2026-12-24)
 
 ### Phase 3: Go public, then ship
-- [ ] Task 31: the pre-public host scan, then the owner makes the repository public
-- [ ] Task 32: the post-public check, then fold the spec and release v0.2.0
+- [x] Task 31: the pre-public host scan, then the owner makes the repository public
+- [x] Task 32: the post-public check, then fold the spec and release v0.2.0
 
 ### Checkpoint L: Complete
-- [ ] All Success Criteria 1–12 are met, the owner approves, and the plan and todo move to `tasks/done/open-source/`
+- [x] All Success Criteria 1–12 are met (Criterion 9, the hook's 30 s, not always: accepted by the owner, backlog B11), the owner approves (2026-12-24), and the plan and todo move to `tasks/done/open-source/`
 
 ## Risks and Mitigations
 

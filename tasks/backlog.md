@@ -18,3 +18,4 @@ Every row has a size. Whoever adds a row sizes it, and whoever changes its fix, 
 
 | # | Issue | Where | Cheapest fix | Size | Pick up |
 |---|---|---|---|---|---|
+| B11 | The pre-commit hook can take longer than the 30 s `CONSTRAINTS.md` allows: on 2026-12-24 the tests alone took 14 to 38 s in the VM. A slow hook tempts people to skip it | `tests/`, mostly the tests that run `make`, `git` or `sh` as subprocesses | List the slowest tests (`pytest --durations=30`), then share or drop repeated setup in them, without removing a check | M | After v0.3.0, or sooner if the hook takes over 45 s |

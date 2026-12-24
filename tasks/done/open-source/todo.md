@@ -355,11 +355,11 @@ The owner's workflow commit is `225014d`, made through the hook (356 passed).
 **Acceptance criteria:**
 - [x] The post-public check passes, or the fake is fixed to match GitHub first
 - [x] `SPEC.md`, `tasks/backlog.md` and `SPEC-open-source.md` read as in Success Criterion 12. `git grep -n 'B9' -- SPEC.md README.md CONSTRAINTS.md tasks/backlog.md` finds nothing
-- [ ] v0.2.0 is a GitHub Release, and the `curl` line installs it on the host
+- [x] v0.2.0 is a GitHub Release, and the `curl` line installs it on the host
 
 **Verification:**
-- [ ] `make check`; `make release-check V=0.2.0`
-- [ ] `claims-checker` checks the `SPEC.md` changes against the `Makefile`, README and tests
+- [x] `make check`; `make release-check V=0.2.0`
+- [x] `claims-checker` checks the `SPEC.md` changes against the `Makefile`, README and tests
 
 **Dependencies:** 31
 
@@ -375,7 +375,14 @@ Checked separately, not by that script:
 - By the owner, in a browser, logged in: the report form opens.
 - From the VM: a public repository of the owner's with no Release (`f0t0n/claude-mem`) redirects `releases/latest` to `/releases` (200), as `tests/fake_curl.py` assumes.
 
+**Released 2026-12-24:**
+- `claims-checker` checked the fold: 25 claims, 5 problems, all fixed before the commit (`03d6858`).
+- After the fold, at the owner's request, the README was rewritten for newcomers (`4802063`, `aa621ac`), with a banner, badges and `tests/coverage_badge.py`. `code-reviewer` and `security-auditor` approved both commits.
+- On the Mac, at `aa621ac`, CI green: `make check` (367 passed) and `make e2e` passed, then `make release V=0.2.0` pushed the tag and created the Release.
+- From the VM, without a login: `releases/latest` is v0.2.0, not a draft; GitHub's `main` is `aa621ac`; the tarball holds only what a release ships.
+- The owner, given README's `curl` line for it, reported v0.2.0 installed on the Mac and `convert-to-markdown --help` running. In the VM, the same line, with the real download and a fake Docker, printed `installed v0.2.0 (was v0.1.1)`.
+
 ### Checkpoint L: Complete
-- [ ] All Success Criteria 1–12 of SPEC-open-source.md are met
-- [ ] `make check` passes through the hook in the VM within 30 s
-- [ ] Review with the owner. The commit that records the owner's approval `git mv`s `tasks/plan.md` and `tasks/todo.md` into `tasks/done/open-source/`
+- [x] All Success Criteria 1–12 of SPEC-open-source.md are met, but for the hook's time below (Criterion 9)
+- [x] `make check` passes through the hook in the VM within 30 s: **not always.** On 2026-12-24 its tests alone took 14 to 38 s. The owner accepted this for v0.2.0; backlog B11 is the fix
+- [x] Approved by the owner, 2026-12-24. Review with the owner. The commit that records the owner's approval `git mv`s `tasks/plan.md` and `tasks/todo.md` into `tasks/done/open-source/`
