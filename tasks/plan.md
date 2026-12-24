@@ -60,7 +60,7 @@ Details, acceptance criteria and verification are in `tasks/todo.md`.
 - [x] Task 30: `LICENSE` names Eugene Naydenov
 
 ### Checkpoint K: Ready to go public
-- [ ] Success Criteria 1–5 and 8–10 are met, and the owner approves
+- [x] Success Criteria 1–5 and 8–10 are met, and the owner approves (2026-12-24)
 
 ### Phase 3: Go public, then ship
 - [ ] Task 31: the pre-public host scan, then the owner makes the repository public

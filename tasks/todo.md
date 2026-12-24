@@ -282,11 +282,17 @@ The owner's workflow commit is `225014d`, made through the hook (356 passed).
 **Evidence (2026-12-24, VM):** `LICENSE` differs from `a42b086` in the holder's name only; `make check`: 361 passed.
 
 ### Checkpoint K: Ready to go public
-- [ ] Success Criteria 1–5 and 8–10 are met
-- [ ] `git diff --stat a42b086..HEAD -- lib bin install uninstall .gitattributes .githooks pyproject.toml uv.lock routewise ai-library .claude` is empty (Success Criterion 10)
-- [ ] `make check` passes through the hook in the VM within 30 s (Success Criterion 9)
-- [ ] The owner pushes `main`, and CI is green on it
-- [ ] Review with the owner before Phase 3
+- [x] Success Criteria 1–5 and 8–10 are met
+- [x] `git diff --stat a42b086..HEAD -- lib bin install uninstall .gitattributes .githooks pyproject.toml uv.lock routewise ai-library .claude` is empty (Success Criterion 10)
+- [x] `make check` passes through the hook in the VM within 30 s (Success Criterion 9)
+- [x] The owner pushes `main`, and CI is green on it
+- [x] Review with the owner before Phase 3 (approved 2026-12-24, with Task 28's wider protected paths)
+
+  Evidence, 2026-12-24:
+  - Push run 51574610972 (`2d5c416`): success, `check` 1m 3s and `e2e` 1m 13s, both on ubuntu (the owner's screenshot).
+  - CI has no macOS job since `779308a` (the owner's decision: GitHub's macOS runners often never start, https://github.com/actions/runner-images/issues/15291). macOS: the owner's commit of `779308a` ran the hook on the Mac, 362 passed; `2d5c416` changes only docs.
+  - Success Criterion 10's diff is empty. The hook in the VM took 13 to 29 s across the day, within the 30 s limit but close to it.
+  - Backlog B10 (the hook failing on the Mac) is fixed in `4ddb002`: the tests started Apple's git through a link, which hid `git-receive-pack` from it.
 
 ## Phase 3: Go public, then ship
 
@@ -322,6 +328,11 @@ The owner's workflow commit is `225014d`, made through the hook (356 passed).
 **Files likely touched:** `tmp/pre-public.sh` (gitignored, not committed)
 
 **Estimated scope:** S
+
+**State, 2026-12-24 (paused here; nothing run on the host yet):**
+- `tmp/pre-public.sh` is written (gitignored, in the clone) and passes shellcheck. Tried in the VM on throwaway repos with a fake `gh`: it reports clean on a clean history, lists a binary, and stops on a token in a dropped commit, a token only in a PR ref, a dropped SHA nobody holds, a value that isn't a SHA, and a `main` that isn't pushed. No token was printed, and a local-only tag survives `fetch.prune`.
+- **Next:** `security-auditor` reviews the script; the owner pushes `main` (this commit included), then runs `sh tmp/pre-public.sh`; the agent reads `tmp/output.txt`.
+- Help for step 5: over all 83 commits' and both tags' messages, `gitleaks stdin` finds no leaks, and a search finds no email address, URL or home path. The owner still reviews them, and the PRs, issues, Release notes and run logs, by eye.
 
 ### Task 32: The post-public check, then fold the spec and release v0.2.0
 
