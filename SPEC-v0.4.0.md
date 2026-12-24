@@ -1,6 +1,6 @@
 # Spec Delta: an uninstaller you can find (v0.4.0, backlog B12)
 
-Status: approved by the owner 2026-12-24
+Status: implemented 2026-12-24 (v0.4.0; folded into `SPEC.md`). Approved by the owner 2026-12-24
 
 ## Objective
 

@@ -613,11 +613,18 @@ def test_help_names_the_uninstaller(capfd: pytest.CaptureFixture[str]) -> None:
     assert section.startswith("Uninstall: ~/.local/share/convert-to-markdown/uninstall ")
 
 
-# --uninstall is a signpost (SPEC-v0.4.0.md): it names the uninstaller and removes nothing.
+# --uninstall is a signpost (SPEC.md, Command): it names the uninstaller and removes nothing.
 
 
 @pytest.mark.parametrize(
-    "others", [[], ["a.csv"], ["-f", "-o", "b.md", "a.csv"], ["--prepare"], ["--rebuild"]]
+    "others",
+    [
+        [],
+        ["a.csv"],
+        ["-f", "--keep-data-uris", "-o", "b.md", "a.csv"],
+        ["--prepare"],
+        ["--rebuild"],
+    ],
 )
 def test_uninstall_names_the_uninstaller_and_removes_nothing(
     work: Path, ready: FakeDocker, capfd: pytest.CaptureFixture[str], others: list[str]
