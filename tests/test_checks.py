@@ -49,15 +49,38 @@ ALLOW_MARKER = "".join(("gitleaks", ":allow"))
 
 
 def tools_path(tmp_path: Path, without: str = "") -> str:
-    """A PATH holding links to every tool in TOOLS but `without`."""
+    """A PATH holding links to every tool in TOOLS but `without`. Git is a script that runs it from
+    its own path: Apple's finds its helpers from there, and a link would hide them."""
     folder = tmp_path / f"bin-without-{without or 'nothing'}"
     folder.mkdir()
     for name in TOOLS:
         if name != without:
             found = shutil.which(name)
             assert found, f"{name} is needed on PATH to run these tests"
-            (folder / name).symlink_to(found)
+            if name == "git":
+                (folder / name).write_text(f'#!/bin/sh\nexec "{found}" "$@"\n', encoding="utf-8")
+                (folder / name).chmod(0o755)
+            else:
+                (folder / name).symlink_to(found)
     return str(folder)
+
+
+def test_tools_path_starts_git_from_its_own_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Apple's git looks for git-receive-pack beside the path it was started from, so a link to it
+    # in another folder can't push (backlog B10).
+    own = tmp_path / "own" / "git"
+    own.parent.mkdir()
+    own.write_text('#!/bin/sh\nprintf "[%s]" "$0" "$@"\n', encoding="utf-8")
+    own.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{own.parent}{os.pathsep}{os.environ['PATH']}")
+
+    started = subprocess.run(
+        [f"{tools_path(tmp_path)}/git", "a b", "c"], capture_output=True, text=True, check=True
+    )
+
+    assert started.stdout == f"[{own}][a b][c]"
 
 
 def make(repo: TempRepo, *args: str, path: str) -> subprocess.CompletedProcess[str]:
