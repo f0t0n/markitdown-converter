@@ -8,7 +8,7 @@ Approved by the owner 2026-12-24. Two tasks, in order. Acceptance criteria are i
 - [x] Task 39: fold the spec into `SPEC.md` and close B11
 
 ### Checkpoint O: Complete
-- [ ] Success Criteria 1–4 are met, the owner approves, and the plan and todo move to `tasks/done/test-workers/`
+- [x] Success Criteria 1–4 are met, the owner approves (2026-12-24), and the plan and todo move to `tasks/done/test-workers/`
 
 **Order:** the timings come before the owner commit, so if the spec's criterion 1 fails the change isn't committed. Task 39 waits for CI and the Mac, so B11 closes only once the change is proved there.
 

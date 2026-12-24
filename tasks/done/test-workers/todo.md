@@ -45,6 +45,6 @@ Each task: `code-reviewer` and `security-auditor` on the diff, then one commit. 
 **Size:** XS
 
 ### Checkpoint O: Complete
-- [ ] `make check` passes through the hook in the VM within 30 s (`time git commit` on Task 39's commit)
-- [ ] Success Criteria 1–4 of SPEC-test-workers.md are met
-- [ ] Approved by the owner. The commit that records the approval `git mv`s `tasks/plan.md` and `tasks/todo.md` into `tasks/done/test-workers/`
+- [x] `make check` passes through the hook in the VM within 30 s (`time git commit` on Task 39's commit): 9.0 s, 389 tests
+- [x] Success Criteria 1–4 of SPEC-test-workers.md are met
+- [x] Approved by the owner, 2026-12-24. The commit that records the approval `git mv`s `tasks/plan.md` and `tasks/todo.md` into `tasks/done/test-workers/`
