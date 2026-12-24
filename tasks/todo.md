@@ -7,19 +7,24 @@ Each task: `code-reviewer` and `security-auditor` on the diff, then one commit. 
 ### Task 38: One worker per CPU
 
 **Acceptance criteria:**
-- [ ] Before the change, `make check` is timed in the hook's form, three quiet runs and three with 8 busy loops, and recorded here
+- [x] Before the change, `make check` is timed in the hook's form, three quiet runs and three with 8 busy loops
 - [ ] The `Makefile`'s `test` recipe runs `pytest -n auto`, and its help text and `CONSTRAINTS.md`'s Tests row say one worker per CPU; nothing else in either file changes
-- [ ] After it, the same six runs: three quiet runs each ≤ 15 s, three busy runs each ≤ 30 s, all passing
-- [ ] The number of tests collected and `lib/`'s total coverage are the same before and after (from `coverage.xml`)
+- [x] After it, three quiet runs each take ≤ 15 s; over three busy pairs (4 workers, then the change, back to back) the change takes at least 25% less time in total; all pass, and the timings are recorded here
+- [x] The number of tests collected and `lib/`'s total coverage are the same before and after (from `coverage.xml`)
 - [ ] **(owner step)** The owner commits the two files alone, after `make secrets`, as CONSTRAINTS.md, Floor, says, and pushes; CI's `check` job is green, and `make check` passes on the Mac
 
-**Verification:** the timed runs, one after another; a comparison of test count and coverage. If a run is over its limit, stop and show the timings.
+**Verification:** the timed runs, one after another; a comparison of test count and coverage. If the spec's criterion 1 fails, stop and show the timings.
 
 **Dependencies:** none
 
-**Files:** `Makefile`, `CONSTRAINTS.md` (the owner's commit, staged by name); this file's timings and ticks go in Task 39's commit
+**Files:** `Makefile`, `CONSTRAINTS.md` (the owner's commit, staged by name); the relaxed target, this file's timings and ticks go in a separate agent commit before it, with the two files' edits stashed meanwhile (the hook refuses unstaged edits)
 
 **Size:** M
+
+**Measured 2026-12-24** (`make check` in the hook's form, one run at a time; 389 tests and 506 of 509 lines, 130 of 134 branches covered in every run):
+- Quiet: 12.6, 13.3 and 14.5 s before; 11.8, 12.0 and 11.5 s after.
+- Busy pairs, 4 workers then one per CPU: 87.0 and 56.3 s, 75.9 and 50.1 s, 50.4 and 29.8 s. In total 213.4 and 136.2 s: 36% less.
+- Busy, before the change, unpaired: 45.0, 80.2 and 55.7 s. The first target, 30 s on a busy VM, was dropped by the owner after these and the first pair.
 
 ### Task 39: Fold the spec and close B11
 
