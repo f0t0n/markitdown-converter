@@ -178,7 +178,8 @@ def fake_curl(fake_gh: FakeGh, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     state.mkdir()
     monkeypatch.setenv("FAKE_CURL_STATE", str(state))
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
-    monkeypatch.delenv("FAKE_CURL_DOWNLOAD", raising=False)
+    for name in ("FAKE_CURL_DOWNLOAD", "FAKE_CURL_LATEST"):
+        monkeypatch.delenv(name, raising=False)
     assert shutil.which("curl") == str(shim)
     return FakeCurl(state)
 

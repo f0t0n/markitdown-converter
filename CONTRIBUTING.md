@@ -53,10 +53,11 @@ If it is your first contribution here, a maintainer has to approve the run befor
 
 A maintainer reviews it, and squash-merges the exact commit that was reviewed. A new push means a new review.
 
-Some files a maintainer commits separately, because they decide what is checked or how the maintainer's coding agents behave. If your change needs one of them, say what and why in the pull request; after the review you'll be asked to take that part out, and the maintainer commits it:
+Some files a maintainer commits separately, because they decide what is checked, how the maintainer's coding agents behave, or what people run straight from `main`. If your change needs one of them, say what and why in the pull request; after the review you'll be asked to take that part out, and the maintainer commits it:
 
 - the checks: `Makefile`, `.githooks/`, `.github/`, `pyproject.toml`, `uv.lock`, `.gitattributes`, `.gitignore`, `CONSTRAINTS.md`, and any file that configures one of the tools they run or hides files from it (a `ruff.toml` or an `.ignore`, for example);
-- the agent setup: any file a coding agent loads as instructions or configuration (`AGENTS.md`, `CLAUDE.md`, `.claude/`, `.mcp.json`, for example), and `routewise/`, `ai-library/`, `routewise.toml`, `ai-library.toml`, `ROUTING-BINDING.md`.
+- the agent setup: any file a coding agent loads as instructions or configuration (`AGENTS.md`, `CLAUDE.md`, `.claude/`, `.mcp.json`, for example), and `routewise/`, `ai-library/`, `routewise.toml`, `ai-library.toml`, `ROUTING-BINDING.md`;
+- `install.sh`, which every new install runs as soon as it is pushed.
 
 Please don't edit the vendored folders (`routewise/`, `ai-library/`, and the copies in `.claude/`), which are replaced whole on every update, or the thresholds in `CONSTRAINTS.md`.
 

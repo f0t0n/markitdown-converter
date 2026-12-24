@@ -6,7 +6,7 @@ Approved by the owner 2026-12-24. Three tasks, one commit each, after `code-revi
 
 ## Tasks
 
-- [ ] Task 33: `install.sh` and its tests, and its place among the protected paths. README is unchanged, so it is safe to push alone
+- [x] Task 33: `install.sh` and its tests, and its place among the protected paths. README is unchanged, so it is safe to push alone
 - [ ] Task 34: README shows the short command; the `gh` line, its tests and its parts of the fakes go
 - [ ] Task 35: fold the spec, prove the command for real, release v0.3.0
 

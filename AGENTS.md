@@ -49,7 +49,8 @@ Development follows the [addyosmani agent-skills](https://github.com/addyosmani/
     - the checks' own files: `.githooks/` (git runs any hook in it), the `Makefile`, `.github/`, `pyproject.toml`, `uv.lock`, `CONSTRAINTS.md`;
     - a file that configures one of the checks' tools, or hides files from one: `ruff.toml`, `.ruff.toml`, `pyrightconfig.json`, `pytest.ini`, `pytest.toml`, `.coveragerc`, `setup.cfg`, `tox.ini`, `uv.toml`, `.python-version`, `.shellcheckrc`, `.gitattributes`, `.gitignore` and `.ignore` (ruff skips what they match, tracked or not), a `GNUmakefile` or `makefile`;
     - a file a coding agent loads as instructions or configuration: `AGENTS.md`, `CLAUDE.md` (Claude Code then no longer reads `AGENTS.md`), `CLAUDE.local.md`, `.claude/`, `.mcp.json`;
-    - the vendored tooling and its config: `routewise/`, `ai-library/`, `routewise.toml`, `ai-library.toml`, `.ai-library-manifest`, `ROUTING-BINDING.md`.
+    - the vendored tooling and its config: `routewise/`, `ai-library/`, `routewise.toml`, `ai-library.toml`, `.ai-library-manifest`, `ROUTING-BINDING.md`;
+    - a file users run straight from `main`, live for every new install as soon as it is pushed: `install.sh`.
   - **No branch ruleset requires checks on `main`:** without a bypass for the owner it would refuse `make release`'s direct push. The approval setting for fork PRs' runs stays at GitHub's default.
 
 ## Library agents
