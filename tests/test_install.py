@@ -21,7 +21,7 @@ import pytest
 
 import docker
 import install
-from conftest import PROJECT, FakeDocker, FakeGh, TempRepo
+from conftest import PROJECT, FakeCurl, FakeDocker, FakeGh, TempRepo
 from fake_docker import load_images, save_images
 
 VERSION = docker.MARKITDOWN_VERSION
@@ -1094,28 +1094,28 @@ def test_make_uninstall_with_nothing_installed_exits_0(
     assert fake_docker.calls() == []
 
 
-# README's one-liner (Success Criterion 18), extracted from README as written and run with sh -c,
-# against the fake gh serving the release repo's tags as GitHub's source tarballs
+# README's two install lines (Success Criterion 18), each extracted from README as written and run
+# with sh -c, against the fake gh or curl serving the release repo's tags as GitHub's tarballs
 
 GH_TOKEN_LIKE = re.compile(r"\bgh[opsur]_[A-Za-z0-9]+|\bgithub_pat_[A-Za-z0-9_]+")
+GH_LINE = "gh release download"
+CURL_LINE = "archive/refs/tags"
 
 
-def readme_one_liner() -> str:
-    """The one line of README's sh blocks that downloads a release with gh."""
+def readme_one_liner(holding: str) -> str:
+    """The one line of README's sh blocks that holds `holding`."""
     readme = (PROJECT / "README.md").read_text(encoding="utf-8")
     blocks = re.findall(r"^```sh\n(.*?)^```$", readme, flags=re.MULTILINE | re.DOTALL)
-    lines = [
-        line for block in blocks for line in block.splitlines() if "gh release download" in line
-    ]
+    lines = [line for block in blocks for line in block.splitlines() if holding in line]
     assert len(lines) == 1, lines
     return lines[0]
 
 
 def run_one_liner(
-    cwd: Path, extra_env: dict[str, str] | None = None
+    cwd: Path, extra_env: dict[str, str] | None = None, holding: str = GH_LINE
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["sh", "-c", readme_one_liner()],
+        ["sh", "-c", readme_one_liner(holding)],
         cwd=cwd,
         env=os.environ | (extra_env or {}),
         capture_output=True,
@@ -1206,3 +1206,127 @@ def test_the_one_liner_puts_no_token_on_gh_command_lines(
     logged = (fake_gh.state / "argv.jsonl").read_text(encoding="utf-8")
     assert token not in logged
     assert not GH_TOKEN_LIKE.search(logged)
+
+
+REPO_URL = "https://github.com/f0t0n/markitdown-converter"
+LATEST_CALL = [
+    *("-fsSL", "--proto", "=https", "-o", "/dev/null", "-w", "%{url_effective}"),
+    f"{REPO_URL}/releases/latest",
+]
+
+
+def run_curl_line(
+    cwd: Path, extra_env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
+    return run_one_liner(cwd, extra_env, holding=CURL_LINE)
+
+
+def test_the_curl_line_installs_the_newest_release(
+    released: TempRepo,
+    fake_gh: FakeGh,
+    fake_curl: FakeCurl,
+    fake_docker: FakeDocker,
+    isolated: Path,
+) -> None:
+    fake_gh.publish(released, "v0.1.0")
+    paths = install.paths(isolated)
+
+    result = run_curl_line(isolated)
+
+    assert result.returncode == 0, result.stderr
+    assert (paths.dest / "INSTALLED").read_text(encoding="utf-8") == "v0.1.0\n"
+    assert os.readlink(paths.link) == paths.link_target
+    assert not os.path.lexists(paths.new)
+    assert [call[-2] for call in fake_docker.calls_of("build")] == [REGULAR]
+    assert "installed v0.1.0" in result.stdout.splitlines()
+    assert fake_curl.calls() == [
+        LATEST_CALL,
+        ["-fsSL", "--proto", "=https", f"{REPO_URL}/archive/refs/tags/v0.1.0.tar.gz"],
+    ]
+    assert fake_gh.calls() == []
+
+
+def test_a_second_run_of_the_curl_line_updates_with_one_build_and_prunes(
+    released: TempRepo,
+    fake_gh: FakeGh,
+    fake_curl: FakeCurl,
+    fake_docker: FakeDocker,
+    isolated: Path,
+) -> None:
+    fake_gh.publish(released, "v0.1.0")
+    assert run_curl_line(isolated).returncode == 0
+    release(released, "v0.2.0", NEW_VERSION)
+    fake_gh.publish(released, "v0.2.0")
+    builds_before = len(fake_docker.calls_of("build"))
+
+    result = run_curl_line(isolated)
+
+    assert result.returncode == 0, result.stderr
+    paths = install.paths(isolated)
+    assert (paths.dest / "INSTALLED").read_text(encoding="utf-8") == "v0.2.0\n"
+    new_builds = fake_docker.calls_of("build")[builds_before:]
+    assert [call[-2] for call in new_builds] == [f"{docker.REPOSITORY}:{NEW_VERSION}"]
+    assert fake_docker.images() == [f"{docker.REPOSITORY}:{NEW_VERSION}"]
+    assert "installed v0.2.0 (was v0.1.0)" in result.stdout.splitlines()
+
+
+def test_a_failing_curl_download_leaves_an_empty_dest_new_and_the_next_run_gives_the_rm_hint(
+    released: TempRepo,
+    fake_gh: FakeGh,
+    fake_curl: FakeCurl,
+    fake_docker: FakeDocker,
+    isolated: Path,
+) -> None:
+    fake_gh.publish(released, "v0.1.0")
+    paths = install.paths(isolated)
+
+    failed = run_curl_line(isolated, {"FAKE_CURL_DOWNLOAD": "fail"})
+
+    assert failed.returncode != 0
+    assert os.listdir(paths.new) == []
+    assert not os.path.lexists(paths.dest)
+    assert not os.path.lexists(paths.link)
+    assert fake_docker.calls() == []
+    calls_before = len(fake_curl.calls())
+
+    rerun = run_curl_line(isolated)
+
+    assert rerun.returncode != 0
+    assert f"rm -r '{paths.new}'" in rerun.stderr
+    assert os.listdir(paths.new) == []
+    assert fake_docker.calls() == []
+    assert fake_curl.calls()[calls_before:] == [LATEST_CALL]
+
+
+def test_the_curl_line_refuses_before_any_write_when_there_is_no_release(
+    fake_curl: FakeCurl, fake_docker: FakeDocker, isolated: Path
+) -> None:
+    before = snapshot(isolated)
+
+    result = run_curl_line(isolated)
+
+    assert result.returncode != 0
+    assert f"no release found at {REPO_URL}" in result.stderr
+    assert snapshot(isolated) == before
+    assert fake_curl.calls() == [LATEST_CALL]
+    assert fake_docker.calls() == []
+
+
+def test_the_curl_line_refuses_a_prerelease_tag_before_any_write(
+    released: TempRepo,
+    fake_gh: FakeGh,
+    fake_curl: FakeCurl,
+    fake_docker: FakeDocker,
+    isolated: Path,
+) -> None:
+    release(released, "v1.2.3-rc1")
+    fake_gh.publish(released, "v1.2.3-rc1")
+    before = snapshot(isolated)
+
+    result = run_curl_line(isolated)
+
+    assert result.returncode != 0
+    assert f"no release found at {REPO_URL}" in result.stderr
+    assert snapshot(isolated) == before
+    assert fake_curl.calls() == [LATEST_CALL]
+    assert fake_docker.calls() == []

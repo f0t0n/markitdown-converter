@@ -168,19 +168,26 @@ The owner's workflow commit is `225014d`, made through the hook (356 passed).
 - **`CHANGELOG.md` `[Unreleased]`, `### Added`:** "Install and update with one `curl` line, with no GitHub login (README, Install)".
 
 **Acceptance criteria:**
-- [ ] The five tests fail before the README line exists and pass after it. Each checks the installed state or the refusal line, and the exact calls (Success Criterion 1)
-- [ ] Replacing `grep -Eqx` with the glob `v[0-9]*.[0-9]*.[0-9]*` fails the `v1.2.3-rc1` test (Success Criterion 2)
-- [ ] README keeps exactly one `gh release download` line, and the `gh` tests pass unchanged (Success Criterion 10)
+- [x] The five tests fail before the README line exists and pass after it. Each checks the installed state or the refusal line, and the exact calls (Success Criterion 1)
+- [x] Replacing `grep -Eqx` with the glob `v[0-9]*.[0-9]*.[0-9]*` fails the `v1.2.3-rc1` test (Success Criterion 2)
+- [x] README keeps exactly one `gh release download` line, and the `gh` tests pass unchanged (Success Criterion 10)
 
 **Verification:**
-- [ ] `make test`; `make check`
-- [ ] `security-auditor` reviews the line: protocols, including redirects in the curl that macOS and Ubuntu ship; the tag check before any write; tar extraction (Success Criterion 11)
+- [x] `make test`; `make check`
+- [x] `security-auditor` reviews the line: protocols, including redirects in the curl that macOS and Ubuntu ship; the tag check before any write; tar extraction (Success Criterion 11)
 
 **Dependencies:** Checkpoint J
 
 **Files likely touched:** `tests/fake_curl.py`, `tests/fake_gh.py` (docstring), `tests/conftest.py`, `tests/test_install.py`, `README.md`, `CHANGELOG.md`
 
 **Estimated scope:** M
+
+**Evidence (2026-12-24, VM):**
+- **No Release, measured first:** `releases/latest` of `octocat/Hello-World` and `octocat/Spoon-Knife` (public, no Release) ends at `200 …/releases` after one redirect, so the fake answers `<r>/releases`.
+- **Redirect to http, measured** with curl 8.18.0 against a local server: without `--proto` curl follows it; with `--proto '=https'` it exits 1, `Protocol "http" disabled (in redirect)`. Older shipped versions (Ubuntu's, macOS's) were judged by `security-auditor` from curl's manual and source, not run.
+- **Red:** the five tests failed because README held no `archive/refs/tags` line. **Green:** all five, with the three `gh` tests' bodies unchanged. `make check`: 361 passed, 16 s.
+- **Mutations, each caught:** the glob for `grep -Eqx` (the `v1.2.3-rc1` test), `grep -Eq` without `-x`, `-L` dropped, `--proto` dropped from the archive call, the refusal's `false` as `true`, `mkdir -p "$d"`. Dropping `[ -f "$d/install" ]` survives: the line fails either way when `install` is missing, as on the `gh` line.
+- **Reviews:** `code-reviewer` and `security-auditor` approve, no Critical, Required or Optional finding.
 
 ### Task 28: `CONTRIBUTING.md`, `SECURITY.md` and `AGENTS.md`'s outside-PR rule
 

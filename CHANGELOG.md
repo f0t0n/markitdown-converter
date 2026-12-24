@@ -4,6 +4,10 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Added
+
+- Install and update with one `curl` line, with no GitHub login (README, Install).
+
 ## [0.1.1] - 2026-12-14
 
 ### Fixed

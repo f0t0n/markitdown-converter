@@ -54,7 +54,7 @@ Details, acceptance criteria and verification are in `tasks/todo.md`.
 - [x] CI is green on its first run and red on a draft PR with a lint error (Success Criterion 6; evidence in the todo: the green PR's macOS job got no runner, macOS proven on the push, owner-accepted; approved 2026-12-18)
 
 ### Phase 2: Install and docs
-- [ ] Task 27: the `curl` install line, with `fake_curl` and five tests
+- [x] Task 27: the `curl` install line, with `fake_curl` and five tests
 - [ ] Task 28: `CONTRIBUTING.md`, `SECURITY.md` and `AGENTS.md`'s outside-PR rule
 - [ ] Task 29: README Requirements and Development
 - [ ] Task 30: `LICENSE` names Eugene Naydenov

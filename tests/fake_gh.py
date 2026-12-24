@@ -3,8 +3,8 @@ fixture puts first on PATH.
 
 Its state lives in $FAKE_GH_STATE: `latest` (the newest release's tag), `releases/<tag>.tar.gz`
 (each release's source tarball), `releases/<tag>.notes` (the notes of each Release `release
-create` made) and `argv.jsonl` (each call's arguments, one JSON list per line). It answers the two
-calls README's one-liner makes:
+create` made) and `argv.jsonl` (each call's arguments, one JSON list per line). fake_curl.py reads
+`latest` and the tarballs too. It answers the two calls README's `gh` line makes:
 
 - `gh release view -R REPO --json tagName -q .tagName` prints the newest tag.
 - `gh release download TAG -R REPO --archive=tar.gz -O -` writes TAG's tarball to stdout.

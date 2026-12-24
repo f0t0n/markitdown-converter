@@ -17,7 +17,13 @@ The first conversion builds the image from markitdown's own Dockerfile: it takes
 
 You need Docker, Python 3.11 or newer (or [uv](https://docs.astral.sh/uv/), which finds or installs one), and either the [GitHub CLI](https://cli.github.com/) logged in (`gh auth login`) or a clone of this repository.
 
-Without a clone, run this line (it downloads the newest release with `gh`, which handles your token):
+Without a clone, run this line (it downloads the newest release with `curl`, with no GitHub login):
+
+```sh
+r=https://github.com/f0t0n/markitdown-converter; u=$(curl -fsSL --proto '=https' -o /dev/null -w '%{url_effective}' "$r/releases/latest") && t=${u##*/} && { printf '%s\n' "$t" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+' || { echo "no release found at $r" >&2; false; }; } && d="$HOME/.local/share/convert-to-markdown.new" && mkdir -p "${d%/*}" && { mkdir "$d" || { echo "a leftover from an earlier try: rm -r '$d', then run this again" >&2; false; }; } && curl -fsSL --proto '=https' "$r/archive/refs/tags/$t.tar.gz" | tar -xz --strip-components=1 -C "$d" && [ -f "$d/install" ] && "$d/install" "$t"
+```
+
+Or, with the GitHub CLI logged in, run this one (it downloads the same release with `gh`, which handles your token):
 
 ```sh
 r=f0t0n/markitdown-converter; t=$(gh release view -R "$r" --json tagName -q .tagName) && d="$HOME/.local/share/convert-to-markdown.new" && mkdir -p "${d%/*}" && { mkdir "$d" || { echo "a leftover from an earlier try: rm -r '$d', then run this again" >&2; false; }; } && gh release download "$t" -R "$r" --archive=tar.gz -O - | tar -xz --strip-components=1 -C "$d" && [ -f "$d/install" ] && "$d/install" "$t"
@@ -29,7 +35,7 @@ Either way, the release goes into `~/.local/share/convert-to-markdown`, linked f
 
 ## Update
 
-Run the same command again: the line above, or `make update` from a clone (it fetches the tags, then runs `make install`). It installs the newest release over the old one, builds that release's image only if it is missing, and removes the older `markitdown-converter` images. If the build fails, the old installation keeps working.
+Run the same command again: either line above, or `make update` from a clone (it fetches the tags, then runs `make install`). It installs the newest release over the old one, builds that release's image only if it is missing, and removes the older `markitdown-converter` images. If the build fails, the old installation keeps working.
 
 ## Uninstall
 

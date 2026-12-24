@@ -110,11 +110,11 @@ class FakeGh:
 
     def publish(self, repo: "TempRepo", tag: str) -> None:
         """Make `tag` of `repo` the newest release, its tarball as GitHub serves it: one top
-        folder named after the repository and the tag."""
+        folder named after the repository and the tag without its `v`."""
         releases = self.state / "releases"
         releases.mkdir(exist_ok=True)
         tarball = releases / f"{tag}.tar.gz"
-        prefix = f"--prefix=markitdown-converter-{tag}/"
+        prefix = f"--prefix=markitdown-converter-{tag.removeprefix('v')}/"
         repo.git("archive", "--format=tar.gz", prefix, "-o", str(tarball), f"refs/tags/{tag}")
         (self.state / "latest").write_text(f"{tag}\n", encoding="utf-8")
 
@@ -148,6 +148,39 @@ def fake_gh(isolated: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
         monkeypatch.delenv(name, raising=False)
     assert shutil.which("gh") == str(shim)
     return FakeGh(state)
+
+
+@dataclass(frozen=True)
+class FakeCurl:
+    """The state of `tests/fake_curl.py`, first on PATH as `curl`."""
+
+    state: Path
+
+    def calls(self) -> list[list[str]]:
+        """Every call's arguments, in order."""
+        log = self.state / "argv.jsonl"
+        if not log.exists():
+            return []
+        return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+
+
+@pytest.fixture
+def fake_curl(fake_gh: FakeGh, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeCurl:
+    """A `curl` shim first on PATH that runs the fake, asserted before any test uses it. It serves
+    the releases `fake_gh.publish` made."""
+    bin_dir = tmp_path / "fake-curl-bin"
+    bin_dir.mkdir()
+    shim = bin_dir / "curl"
+    fake = Path(__file__).resolve().parent / "fake_curl.py"
+    shim.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{fake}" "$@"\n')
+    shim.chmod(0o755)
+    state = tmp_path / "fake-curl"
+    state.mkdir()
+    monkeypatch.setenv("FAKE_CURL_STATE", str(state))
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
+    monkeypatch.delenv("FAKE_CURL_DOWNLOAD", raising=False)
+    assert shutil.which("curl") == str(shim)
+    return FakeCurl(state)
 
 
 def index_archive(home: Path) -> bytes:
