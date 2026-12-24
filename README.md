@@ -12,14 +12,16 @@
 **One command that turns a document into clean, token-efficient Markdown, safely.** `convert-to-markdown` runs Microsoft's [MarkItDown](https://github.com/microsoft/markitdown) inside a locked-down Docker container: no network, no access to your folders, nothing to install into your Python, and no Docker commands to learn.
 
 ```console
-$ cat team.csv
-name,size
-alpha,1
+$ cat sales.csv
+day,qty
+Mon,120
+Tue,135
 
-$ convert-to-markdown -o - team.csv
-| name | size |
+$ convert-to-markdown -o - sales.csv
+| day | qty |
 | --- | --- |
-| alpha | 1 |
+| Mon | 120 |
+| Tue | 135 |
 ```
 
 It does the same for PDF, Word, PowerPoint, Excel, HTML, EPUB, Outlook messages and [more](#what-it-converts).
@@ -51,8 +53,9 @@ It does the same for PDF, Word, PowerPoint, Excel, HTML, EPUB, Outlook messages 
 
 <sub>Measured on [Wikipedia's article on Markdown](https://en.wikipedia.org/w/index.php?title=Markdown&oldid=1392593632) with MarkItDown 0.1.10 and OpenAI's `o200k_base` tokenizer. The saving depends on the document.</sub>
 
+- **LLMs and agents read it natively:** models have [seen vast amounts of Markdown](https://github.com/microsoft/markitdown/tree/v0.1.10#why-markdown) and often answer in it, so headings, lists and tables make sense to them as they are.
 - **Fewer tokens:** lower cost, and more room in the context window for your actual question.
-- **Structure survives:** headings, lists, tables and links stay, in a notation LLMs know well, wherever the file records them. A PDF often doesn't.
+- **Structure survives:** headings, lists, tables and links stay, wherever the file records them. A PDF often doesn't.
 - **It's plain text:** you can read it, search it, compare versions and keep it in git.
 
 ## Why not just use MarkItDown?
