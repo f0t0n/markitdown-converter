@@ -1,6 +1,6 @@
 # Spec Delta: anyone can install, use and contribute once the repository is public (backlog B9)
 
-Status: approved by the owner 2026-12-16. Proposed 2026-12-14. Revised 2026-12-16 after `software-architect`'s first review (one Critical, six Required and five Optional findings, all folded in; the owner's answers of 2026-12-16 settled its three open decisions), again after its second review (no Critical; six Required and four Optional findings, all folded in) and its third (one Required, four Optional, all folded in). Its fourth review approved, and its two Optional findings are folded in. Release: v0.2.0. Size L (`tasks/backlog.md`).
+Status: approved by the owner 2026-12-16. Proposed 2026-12-14. Revised 2026-12-16 after `software-architect`'s first review (one Critical, six Required and five Optional findings, all folded in; the owner's answers of 2026-12-16 settled its three open decisions), again after its second review (no Critical; six Required and four Optional findings, all folded in) and its third (one Required, four Optional, all folded in). Its fourth review approved, and its two Optional findings are folded in. Widened 2026-12-24 during Task 28, after `security-auditor`: the protected paths (New Behavior 6) also cover all of `.githooks/`, `.gitignore` and `.ignore`, and any agent instruction file. Release: v0.2.0. Size L (`tasks/backlog.md`).
 
 ## Objective
 
@@ -129,9 +129,9 @@ Checkpoint A of v0.1.0 already proved on the host that GitHub's tag tarball hono
      - **A PR's code runs only in CI,** never on the host or in the VM. So for an outside PR, `code-reviewer`'s mutation suggestions are not run. Each becomes a review comment asking for the missing test, and the PR isn't merged until CI is green with that test.
    - **Squash-merge exactly what was reviewed:** the owner merges with `gh pr merge N --squash --match-head-commit <reviewed SHA>`, which GitHub refuses if the head has moved. A new head means a new review.
    - **Protected paths:** a PR's change to any of these is not merged from the PR. The owner reviews it and commits it alone (CONSTRAINTS.md, Floor), and the contributor drops it from the PR:
-     - the checks' own files: the hook, the `Makefile`, `.github/`, `pyproject.toml`, `uv.lock`, `.gitattributes`, `CONSTRAINTS.md`;
-     - any file that configures one of the checks' tools, existing or new, at any depth. That covers `ruff.toml`, `.ruff.toml`, `pyrightconfig.json`, `pytest.ini`, `.coveragerc`, `setup.cfg`, `tox.ini`, `uv.toml`, `.python-version`, `.shellcheckrc`, any `.gitattributes`, and a `GNUmakefile` or `makefile`;
-     - the owner's agent instructions and tooling: `AGENTS.md`, `.claude/`, `routewise/`, `ai-library/`, `routewise.toml`, `ai-library.toml`, `ROUTING-BINDING.md`.
+     - the checks' own files: `.githooks/`, the `Makefile`, `.github/`, `pyproject.toml`, `uv.lock`, `.gitattributes`, `CONSTRAINTS.md`;
+     - any file that configures one of the checks' tools or hides files from one (`.gitignore`, `.ignore`), existing or new, at any depth. That covers `ruff.toml`, `.ruff.toml`, `pyrightconfig.json`, `pytest.ini`, `.coveragerc`, `setup.cfg`, `tox.ini`, `uv.toml`, `.python-version`, `.shellcheckrc`, any `.gitattributes`, and a `GNUmakefile` or `makefile`;
+     - any file a coding agent loads as instructions or configuration, existing or new, at any depth (`CLAUDE.md`, `CLAUDE.local.md` and `.mcp.json` included), and the owner's agent tooling: `AGENTS.md`, `.claude/`, `routewise/`, `ai-library/`, `routewise.toml`, `ai-library.toml`, `ROUTING-BINDING.md`.
    - **No branch ruleset requiring checks on `main`:** it would refuse `make release`'s direct push. The fork-PR approval setting stays at GitHub's default.
 
 7. **CI, `.github/workflows/check.yml`** (new; an owner commit, as a check's own file). It runs on `pull_request` and on `push` to `main`. It uses:

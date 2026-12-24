@@ -2,7 +2,7 @@
 
 Read `SPEC.md` and `CONSTRAINTS.md` before writing code. Do not weaken `CONSTRAINTS.md` to make a change pass.
 
-A standalone application: people install it and run it on its own, and clone it only to work on it. It is never installed into another project. A release is a semver tag on `main` with a GitHub Release, and the tag's export is the installation (SPEC.md, Install, update, uninstall). `make install`, `make update`, `make uninstall` and `make release` are the owner's commands, run on the macOS host.
+This is the owner's agent workflow; contributors start at `CONTRIBUTING.md`. A standalone application: people install it and run it on its own, and clone it only to work on it. It is never installed into another project. A release is a semver tag on `main` with a GitHub Release, and the tag's export is the installation (SPEC.md, Install, update, uninstall). `make install`, `make update`, `make uninstall` and `make release` are the owner's commands, run on the macOS host.
 
 ## Layout
 
@@ -39,6 +39,17 @@ Development follows the [addyosmani agent-skills](https://github.com/addyosmani/
 - Only findings that matter become work. A finding outside the task, or an Optional one, becomes a `tasks/backlog.md` row only when it has a realistic trigger and real harm: a secret leaked, data lost, the wrong thing written or deleted, or a crash on input the owner could plausibly produce. Anything less is noted in the review summary and dropped. Brief `code-reviewer` and `security-auditor` with this bar, and give the owner the dropped ones in one line.
 - The pre-commit hook runs `make check`. Agents never pass `--no-verify`. A change a check blocks but the owner agreed to (a loosened rule, a change to the checks' own files: hook, Makefile, CI, tool configs, lock file; or binary files) is the owner's commit, made as CONSTRAINTS.md, Floor, says: its own commit, never together with the change that failed the check.
 - The owner pushes, from the macOS host. Agents never push or fetch, and never run `make install`, `make update`, `make uninstall`, `make release` or `gh release create`: they fetch, push, run fetched code or write outside the project. Hand the owner the command `make tag` prints.
+- **An outside pull request lands only after a review from `main`.** CI green is necessary, not sufficient: `pull_request` runs the PR's own workflow and `Makefile`, so CI can't vouch for a PR that edits a check's own file.
+  - **Get the diff and the SHA in one fetch.** On the host, the owner runs `git fetch origin pull/N/head` and records `sha=$(git rev-parse FETCH_HEAD)` in `tmp/output.txt`. The session, on a `main` checkout, runs `git diff main...<sha>` and gives that diff to `code-reviewer` and `security-auditor`, with the same bar for findings as above. Never check out the PR's branch: its `AGENTS.md` and agent files must not load into the session that judges it.
+  - **The PR's code runs only in CI,** never on the host or in the VM. So for an outside PR `code-reviewer`'s mutation suggestions aren't run, whatever Library agents and Delegation below say: each becomes a review comment asking for the missing test, and the PR waits until CI is green with that test.
+  - **A `check` run must exist for the reviewed SHA, and be green.** A head commit with `[skip ci]` in its message gets no run at all, not a red one.
+  - **The owner merges exactly what was reviewed:** `gh pr merge N --squash --match-head-commit <sha>`, which refuses if the head has moved. A new head means a new review.
+  - **Protected paths are never merged from a PR.** The owner reviews that part and commits it alone, as CONSTRAINTS.md, Floor, says for the checks' own files, and the contributor drops it from the PR. The names below are examples of each kind, not the whole of it; existing or new, at any depth:
+    - the checks' own files: `.githooks/` (git runs any hook in it), the `Makefile`, `.github/`, `pyproject.toml`, `uv.lock`, `CONSTRAINTS.md`;
+    - a file that configures one of the checks' tools, or hides files from one: `ruff.toml`, `.ruff.toml`, `pyrightconfig.json`, `pytest.ini`, `pytest.toml`, `.coveragerc`, `setup.cfg`, `tox.ini`, `uv.toml`, `.python-version`, `.shellcheckrc`, `.gitattributes`, `.gitignore` and `.ignore` (ruff skips what they match, tracked or not), a `GNUmakefile` or `makefile`;
+    - a file a coding agent loads as instructions or configuration: `AGENTS.md`, `CLAUDE.md` (Claude Code then no longer reads `AGENTS.md`), `CLAUDE.local.md`, `.claude/`, `.mcp.json`;
+    - the vendored tooling and its config: `routewise/`, `ai-library/`, `routewise.toml`, `ai-library.toml`, `.ai-library-manifest`, `ROUTING-BINDING.md`.
+  - **No branch ruleset requires checks on `main`:** without a bypass for the owner it would refuse `make release`'s direct push. The approval setting for fork PRs' runs stays at GitHub's default.
 
 ## Library agents
 

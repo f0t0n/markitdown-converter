@@ -206,19 +206,26 @@ The owner's workflow commit is `225014d`, made through the hook (356 passed).
   Nothing else changes (New Behavior 11).
 
 **Acceptance criteria:**
-- [ ] The three files read as in New Behavior 4–6 and 11 (Success Criterion 5)
-- [ ] `test_archive.py` passes with `RELEASE` unchanged: neither new file ships
-- [ ] No token or email address in any file (Boundaries, Never)
-- [ ] `claims-checker` finds the GitHub claims (the fork-PR approval default, private vulnerability reporting, `--match-head-commit`) supported by the cited pages
+- [x] The three files read as in New Behavior 4–6 and 11 (Success Criterion 5)
+- [x] `test_archive.py` passes with `RELEASE` unchanged: neither new file ships
+- [x] No token or email address in any file (Boundaries, Never)
+- [x] `claims-checker` finds the GitHub claims (the fork-PR approval default, private vulnerability reporting, `--match-head-commit`) supported by the cited pages
 
 **Verification:**
-- [ ] `make check`; `git diff a42b086 -- AGENTS.md` shows only the first paragraph and the new bullet
+- [x] `make check`; `git diff a42b086 -- AGENTS.md` shows only the first paragraph and the new bullet
 
 **Dependencies:** Checkpoint J (CONTRIBUTING describes CI and `make secrets-range`)
 
 **Files likely touched:** `CONTRIBUTING.md`, `SECURITY.md`, `AGENTS.md`
 
 **Estimated scope:** M
+
+**Evidence (2026-12-24, VM):**
+- **`security-auditor`, three Required findings, fixed, then approved on a re-check.** The protected paths named "the hook", so a PR's new `.githooks/post-merge` could be merged and run on the owner's next pull; they left out `CLAUDE.md` and `.mcp.json` (a `CLAUDE.md` stops Claude Code reading `AGENTS.md`); and they left out `.gitignore` (measured: ruff reports `All checks passed!` on a tracked file with a lint error once `.gitignore` matches it). The list is now kinds with examples, and the spec's New Behavior 6 is widened to match. The owner sees this widening at Checkpoint K.
+- **`code-reviewer`:** approve; its Optional finding on `make e2e`'s formats is fixed.
+- **`claims-checker`:** 29 claims; every GitHub one it could open is supported. Fixed: `make e2e`'s formats, stderr also leaving the container, the hook's own index checks, the ruleset bypass. Left: README's "for people and coding agents alike" (Task 29). To click once the repository is public (Task 32): the report form's URL in `SECURITY.md`, which GitHub's docs don't give.
+- **The spec says "the Security tab"; `SECURITY.md` says "Security and quality",** the name in GitHub's docs today.
+- `make check`: 361 passed.
 
 ### Task 29: README Requirements and Development
 
@@ -314,6 +321,7 @@ The owner's workflow commit is `225014d`, made through the hook (356 passed).
   - the README `curl` line, run verbatim, installs v0.1.1 on the Mac, and a re-run reports `installed v0.1.1 (was v0.1.1)` with no build;
   - the same line works in a throwaway Linux container with Docker;
   - `releases/latest` and the tag tarball answer without login;
+  - the report form linked in `SECURITY.md` opens for a logged-in user;
   - a public repository of the owner's with no Release redirects `releases/latest` to `/releases`. If it doesn't, the fake and test 4 follow what it does, as a fix before the release.
 - **Fold** (Success Criterion 12):
   - `SPEC.md`: Decision 11 gains path C; Install gets its table row and README line; Commands gets the targets; Testing Strategy and Out of Scope are updated;
