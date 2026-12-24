@@ -316,12 +316,12 @@ The owner's workflow commit is `225014d`, made through the hook (356 passed).
 - **(owner step)** The owner makes the repository public and turns on private vulnerability reporting.
 
 **Acceptance criteria:**
-- [ ] `tmp/output.txt` shows steps 1–4 clean, or every finding settled by the owner (Success Criterion 7)
-- [ ] The owner confirms each binary path listed in step 3's notice or step 4's numstat, since gitleaks can't read them
-- [ ] The owner confirms step 5, the switch and private vulnerability reporting
+- [x] `tmp/output.txt` shows steps 1–4 clean, or every finding settled by the owner (Success Criterion 7)
+- [x] The owner confirms each binary path listed in step 3's notice or step 4's numstat, since gitleaks can't read them
+- [x] The owner confirms step 5, the switch and private vulnerability reporting
 
 **Verification:**
-- [ ] `security-auditor` reviews `tmp/pre-public.sh` before the owner runs it: no credential printed, the SHA check before use, step 4's numstat guard and isolated environment, and read-only apart from the fetches
+- [x] `security-auditor` reviews `tmp/pre-public.sh` before the owner runs it: no credential printed, the SHA check before use, step 4's numstat guard and isolated environment, and read-only apart from the fetches
 
 **Dependencies:** Checkpoint K
 
@@ -329,10 +329,10 @@ The owner's workflow commit is `225014d`, made through the hook (356 passed).
 
 **Estimated scope:** S
 
-**State, 2026-12-24 (paused here; nothing run on the host yet):**
-- `tmp/pre-public.sh` is written (gitignored, in the clone) and passes shellcheck. Tried in the VM on throwaway repos with a fake `gh`: it reports clean on a clean history, lists a binary, and stops on a token in a dropped commit, a token only in a PR ref, a dropped SHA nobody holds, a value that isn't a SHA, and a `main` that isn't pushed. No token was printed, and a local-only tag survives `fetch.prune`.
-- **Next:** `security-auditor` reviews the script; the owner pushes `main` (this commit included), then runs `sh tmp/pre-public.sh`; the agent reads `tmp/output.txt`.
-- Help for step 5: over all 83 commits' and both tags' messages, `gitleaks stdin` finds no leaks, and a search finds no email address, URL or home path. The owner still reviews them, and the PRs, issues, Release notes and run logs, by eye.
+**Done 2026-12-24:**
+- `security-auditor` found one Required finding in `tmp/pre-public.sh` (a failed `sort` could still end in CLEAN), fixed and re-approved before the owner ran it.
+- The owner's run on the Mac, for `main` at `470907b`: 8 refs on GitHub, all in the clone; 84 commits scanned, `no leaks found`; no binaries; no force-pushes; 2 deleted branches (`ci-red`, `ci-green`), both held by their PR refs. `RESULT: CLEAN`.
+- The owner did step 5, made the repository public and turned on private vulnerability reporting. Confirmed from the VM without a login: GitHub's API answers `public` and `"enabled": true`.
 
 ### Task 32: The post-public check, then fold the spec and release v0.2.0
 
@@ -353,8 +353,8 @@ The owner's workflow commit is `225014d`, made through the hook (356 passed).
 - **(owner step)** `make release V=0.2.0`, then the README `curl` line on the Mac installs v0.2.0.
 
 **Acceptance criteria:**
-- [ ] The post-public check passes, or the fake is fixed to match GitHub first
-- [ ] `SPEC.md`, `tasks/backlog.md` and `SPEC-open-source.md` read as in Success Criterion 12. `git grep -n 'B9' -- SPEC.md README.md CONSTRAINTS.md tasks/backlog.md` finds nothing
+- [x] The post-public check passes, or the fake is fixed to match GitHub first
+- [x] `SPEC.md`, `tasks/backlog.md` and `SPEC-open-source.md` read as in Success Criterion 12. `git grep -n 'B9' -- SPEC.md README.md CONSTRAINTS.md tasks/backlog.md` finds nothing
 - [ ] v0.2.0 is a GitHub Release, and the `curl` line installs it on the host
 
 **Verification:**
@@ -366,6 +366,14 @@ The owner's workflow commit is `225014d`, made through the hook (356 passed).
 **Files likely touched:** `SPEC.md`, `SPEC-open-source.md`, `tasks/backlog.md`, `CHANGELOG.md`
 
 **Estimated scope:** M
+
+**Post-public check, 2026-12-24** (`tmp/post-public.sh`, run by the owner; Docker 29.10.1):
+- README's `curl` line, verbatim, on the Mac (Darwin arm64) and in a throwaway `docker:28-dind` container (Linux aarch64): v0.1.1 installed and its image built; the re-run printed `installed v0.1.1 (was v0.1.1)` with no build; a CSV converted to a Markdown table.
+
+Checked separately, not by that script:
+- From the VM, without a login: `releases/latest` answers 200 with v0.1.1's page, the tag tarball downloads, and it holds only what a release ships.
+- By the owner, in a browser, logged in: the report form opens.
+- From the VM: a public repository of the owner's with no Release (`f0t0n/claude-mem`) redirects `releases/latest` to `/releases` (200), as `tests/fake_curl.py` assumes.
 
 ### Checkpoint L: Complete
 - [ ] All Success Criteria 1–12 of SPEC-open-source.md are met
