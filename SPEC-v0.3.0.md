@@ -31,12 +31,17 @@ Today's `curl` line (`SPEC.md`, Install, path C) is a whole script squeezed into
    - From its own successful `mkdir` until the `exec`, it is `install.sh`'s. If the download fails or is interrupted (Ctrl-C, a closed terminal), `install.sh` removes it, so the next run just works. A signal that arrives during the `mkdir` can't leave it behind.
    - From the `exec` on, it is the installer's, whose rules don't change. `install.sh` is gone by then, so it can never remove a folder that a second install has created since.
    - One that `install.sh` didn't create is never removed: it stops and names the folder, with the `rm -r` command, since another install may be running.
-   - Two cases still leave it behind, as today: no Python 3.11 and no `uv`, and a terminal closed while the image builds. The next run names it, and README keeps saying so.
+   - Some cases after the handover still leave it behind, as today: no Python 3.11 that `uv` can get either, an interrupt while `uv` gets one, and a terminal closed while the image builds. The next run names it, and README keeps saying so.
 4. **Messages** start with `convert-to-markdown install: error:` and go to stderr. Its own failures exit 1, and an interrupt exits 130.
 5. **README shows the short command alone** under Install, followed by a way to read the script first:
 
    ```sh
    curl -fsSL https://raw.githubusercontent.com/f0t0n/markitdown-converter/main/install.sh -o convert-to-markdown-install.sh && less convert-to-markdown-install.sh
+   ```
+
+   and, in a block of its own, so that pasting the first can't run a script the reader has just decided against:
+
+   ```sh
    sh convert-to-markdown-install.sh
    ```
 

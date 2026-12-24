@@ -1,11 +1,12 @@
 """A fake `curl` for the tests (SPEC.md, Testing Strategy), run through the shim the `fake_curl`
 fixture puts first on PATH.
 
-It serves the releases `FakeGh.publish` made, from $FAKE_GH_STATE (`latest` and
-`releases/<tag>.tar.gz`, see fake_gh.py), and logs each call's arguments to `argv.jsonl` in its
-own $FAKE_CURL_STATE. It answers the two calls README's `curl` line and install.sh make, each
-matched exactly, so a dropped flag fails:
+Its state lives in $FAKE_CURL_STATE: `latest` (the newest release's tag), `releases/<tag>.tar.gz`
+(each release's source tarball), both written by `FakeCurl.publish`, and `argv.jsonl` (each call's
+arguments, one JSON list per line). It answers the calls README's install commands and install.sh
+make, each matched exactly, so a dropped flag fails:
 
+- `curl -fsSL RAW/main/install.sh`, with or without `-o FILE`, serves the project's install.sh.
 - `curl -fsSL --proto =https -o /dev/null -w %{url_effective} URL/releases/latest` prints where
   GitHub's redirect ends: `URL/releases/tag/<latest>`, or `URL/releases` with no release published.
 - `curl -fsSL --proto =https URL/archive/refs/tags/<tag>.tar.gz` writes the tag's tarball to
@@ -24,23 +25,25 @@ import time
 from pathlib import Path
 
 URL = "https://github.com/f0t0n/markitdown-converter"
+SCRIPT_URL = "https://raw.githubusercontent.com/f0t0n/markitdown-converter/main/install.sh"
+INSTALL_SH = Path(__file__).resolve().parent.parent / "install.sh"
 HTTPS_ONLY = ["-fsSL", "--proto", "=https"]
 EFFECTIVE_URL = [*HTTPS_ONLY, "-o", "/dev/null", "-w", "%{url_effective}"]
 ARCHIVE = f"{URL}/archive/refs/tags/"
 
 
-def latest(releases: Path) -> int:
+def latest(state: Path) -> int:
     if os.environ.get("FAKE_CURL_LATEST") == "fail":
         print("curl: (6) Could not resolve host: github.com", file=sys.stderr)
         return 6
-    newest = releases / "latest"
+    newest = state / "latest"
     tag = newest.read_text(encoding="utf-8").strip() if newest.is_file() else None
     sys.stdout.write(f"{URL}/releases/tag/{tag}" if tag else f"{URL}/releases")
     return 0
 
 
-def download(releases: Path, name: str) -> int:
-    tarball = releases / "releases" / name
+def download(state: Path, name: str) -> int:
+    tarball = state / "releases" / name
     mode = os.environ.get("FAKE_CURL_DOWNLOAD")
     if mode == "fail" or not tarball.is_file():
         print("curl: (22) The requested URL returned error: 404", file=sys.stderr)
@@ -59,15 +62,17 @@ def download(releases: Path, name: str) -> int:
 
 
 def main(argv: list[str]) -> int:
-    log = Path(os.environ["FAKE_CURL_STATE"]) / "argv.jsonl"
-    with log.open("a", encoding="utf-8") as calls:
+    state = Path(os.environ["FAKE_CURL_STATE"])
+    with (state / "argv.jsonl").open("a", encoding="utf-8") as calls:
         calls.write(json.dumps(argv) + "\n")
-    releases = Path(os.environ["FAKE_GH_STATE"])
     match argv:
+        case ["-fsSL", url, *rest] if url == SCRIPT_URL and rest[:1] in ([], ["-o"]):
+            Path(rest[1] if rest else "/dev/stdout").write_bytes(INSTALL_SH.read_bytes())
+            return 0
         case [*flags, url] if flags == EFFECTIVE_URL and url == f"{URL}/releases/latest":
-            return latest(releases)
+            return latest(state)
         case [*flags, url] if flags == HTTPS_ONLY and url.startswith(ARCHIVE):
-            return download(releases, url.removeprefix(ARCHIVE))
+            return download(state, url.removeprefix(ARCHIVE))
         case _:
             print(f"fake curl: unexpected call: {argv}", file=sys.stderr)
             return 2

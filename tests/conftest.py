@@ -108,16 +108,6 @@ class FakeGh:
 
     state: Path
 
-    def publish(self, repo: "TempRepo", tag: str) -> None:
-        """Make `tag` of `repo` the newest release, its tarball as GitHub serves it: one top
-        folder named after the repository and the tag without its `v`."""
-        releases = self.state / "releases"
-        releases.mkdir(exist_ok=True)
-        tarball = releases / f"{tag}.tar.gz"
-        prefix = f"--prefix=markitdown-converter-{tag.removeprefix('v')}/"
-        repo.git("archive", "--format=tar.gz", prefix, "-o", str(tarball), f"refs/tags/{tag}")
-        (self.state / "latest").write_text(f"{tag}\n", encoding="utf-8")
-
     def calls(self) -> list[list[str]]:
         """Every call's arguments, in order."""
         log = self.state / "argv.jsonl"
@@ -144,7 +134,7 @@ def fake_gh(isolated: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     state.mkdir()
     monkeypatch.setenv("FAKE_GH_STATE", str(state))
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
-    for name in ("FAKE_GH_AUTH", "FAKE_GH_CREATE", "FAKE_GH_DOWNLOAD"):
+    for name in ("FAKE_GH_AUTH", "FAKE_GH_CREATE"):
         monkeypatch.delenv(name, raising=False)
     assert shutil.which("gh") == str(shim)
     return FakeGh(state)
@@ -156,6 +146,16 @@ class FakeCurl:
 
     state: Path
 
+    def publish(self, repo: "TempRepo", tag: str) -> None:
+        """Make `tag` of `repo` the newest release, its tarball as GitHub serves it: one top
+        folder named after the repository and the tag without its `v`."""
+        releases = self.state / "releases"
+        releases.mkdir(exist_ok=True)
+        tarball = releases / f"{tag}.tar.gz"
+        prefix = f"--prefix=markitdown-converter-{tag.removeprefix('v')}/"
+        repo.git("archive", "--format=tar.gz", prefix, "-o", str(tarball), f"refs/tags/{tag}")
+        (self.state / "latest").write_text(f"{tag}\n", encoding="utf-8")
+
     def calls(self) -> list[list[str]]:
         """Every call's arguments, in order."""
         log = self.state / "argv.jsonl"
@@ -165,9 +165,8 @@ class FakeCurl:
 
 
 @pytest.fixture
-def fake_curl(fake_gh: FakeGh, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeCurl:
-    """A `curl` shim first on PATH that runs the fake, asserted before any test uses it. It serves
-    the releases `fake_gh.publish` made."""
+def fake_curl(isolated: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeCurl:
+    """A `curl` shim first on PATH that runs the fake, asserted before any test uses it."""
     bin_dir = tmp_path / "fake-curl-bin"
     bin_dir.mkdir()
     shim = bin_dir / "curl"

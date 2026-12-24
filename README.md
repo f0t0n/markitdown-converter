@@ -70,7 +70,7 @@ You do use it: MarkItDown does the converting. This tool gives it a simple comma
 |---|---|---|---|
 | **What you type** | `markitdown a.pdf -o a.md` | `docker run --rm -i markitdown:latest < a.pdf > a.md` | **`convert-to-markdown a.pdf`** |
 | **Docker commands to know** | none | `docker build`, `docker run`, and cleaning up old images | **none:** it builds, runs and cleans up for you |
-| **Setup** | a Python environment and its packages | build the image yourself | one install line, with Docker running |
+| **Setup** | a Python environment and its packages | build the image yourself | one install command, with Docker running |
 | **If a malicious file takes over the converter, it can reach** | your files and your network | your network | neither |
 | **If the output already exists** | overwritten | overwritten | refused, unless you pass `-f` |
 | **If the conversion fails** | the old file stays with `-o`, and is emptied with `>` | the old file is emptied | the old file stays |
@@ -109,8 +109,8 @@ Installing builds the image once, from MarkItDown's own Dockerfile, which takes 
 ## Requirements
 
 - **Docker, running.** On Linux, your user must be able to run `docker` without `sudo`: with Docker in [rootless mode](https://docs.docker.com/engine/security/rootless/), or through the `docker` group, which [gives that user root-level access](https://docs.docker.com/engine/install/linux-postinstall/) to the machine. The tool calls only the `docker` command; Docker-compatible runtimes (Colima, OrbStack, Podman) are untested.
-- **Python 3.11 or newer,** or [uv](https://docs.astral.sh/uv/), which finds or installs one. Only the command itself uses it, with no packages.
-- **To install:** `curl`, `tar` and `grep`. The [other ways to install](#other-ways-to-install) need `tar` and the [GitHub CLI](https://cli.github.com/) (`gh`), logged in; or `git`, GNU `make`, `tar` and `grep`.
+- **Python 3.11 or newer,** or [uv](https://docs.astral.sh/uv/), which finds or installs one. The command, the installer and the uninstaller use it, with no packages.
+- **To install:** `curl`, `tar` and `grep`. From a clone: `git`, GNU `make`, `tar` and `grep`.
 - **For the first build of the image:** a network connection to Docker Hub, Debian's package servers, GitHub and PyPI, a few minutes, and about 1 GB of disk. After that, converting needs no network.
 
 | Platform | Status |
@@ -127,10 +127,10 @@ To work on the tool, you need a few more tools: see [Development](#development).
 
 ## Install
 
-Paste this line into a terminal. It downloads the newest release, with no GitHub login:
+Paste this into a terminal:
 
 ```sh
-r=https://github.com/f0t0n/markitdown-converter; u=$(curl -fsSL --proto '=https' -o /dev/null -w '%{url_effective}' "$r/releases/latest") && t=${u##*/} && { printf '%s\n' "$t" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+' || { echo "no release found at $r" >&2; false; }; } && d="$HOME/.local/share/convert-to-markdown.new" && mkdir -p "${d%/*}" && { mkdir "$d" || { echo "a leftover from an earlier try: rm -r '$d', then run this again" >&2; false; }; } && curl -fsSL --proto '=https' "$r/archive/refs/tags/$t.tar.gz" | tar -xz --strip-components=1 -C "$d" && [ -f "$d/install" ] && "$d/install" "$t"
+curl -fsSL https://raw.githubusercontent.com/f0t0n/markitdown-converter/main/install.sh | sh
 ```
 
 Then try it:
@@ -141,26 +141,34 @@ convert-to-markdown report.pdf
 
 If `~/.local/bin` isn't on your `PATH`, the installer prints the line to add to your shell's startup file; it never edits that file itself.
 
+**Prefer to read a script before you run it?** Download it and read it:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/f0t0n/markitdown-converter/main/install.sh -o convert-to-markdown-install.sh && less convert-to-markdown-install.sh
+```
+
+Then, if you're happy with it, run it:
+
+```sh
+sh convert-to-markdown-install.sh
+```
+
 <details>
-<summary><b>What the install line does</b></summary>
+<summary><b>What the install command does</b></summary>
 
-1. It asks GitHub for the newest release, and stops if the answer isn't a version such as `v1.2.3`.
-2. It downloads that release into the staging folder `~/.local/share/convert-to-markdown.new` and runs the `install` script inside.
-3. The script builds the image `markitdown-converter:0.1.10`, moves the release to `~/.local/share/convert-to-markdown`, and links it from `~/.local/bin/convert-to-markdown`.
+[`install.sh`](install.sh) needs no GitHub login and no `sudo`, and asks no questions:
 
-If it stops halfway (a failed download, no Python 3.11, a closed terminal), it can leave the staging folder behind. The next run names it, with the `rm -r` command that clears it.
+1. It finds the newest release, and stops if there is none.
+2. It downloads that release into the staging folder `~/.local/share/convert-to-markdown.new` and runs the release's own installer.
+3. The installer builds the image `markitdown-converter:0.1.10`, moves the release to `~/.local/share/convert-to-markdown`, and links it from `~/.local/bin/convert-to-markdown`.
+
+If downloading the release fails or you interrupt it, run the command again. If the install stops later, the staging folder can stay behind: when there is no Python 3.11 and `uv` can't get one, when you interrupt `uv` while it does, or when the terminal closes during the build. The next run then stops and prints the `rm -r` command that clears it.
+
+In a script of your own, use `curl -fsSL https://raw.githubusercontent.com/f0t0n/markitdown-converter/main/install.sh -o convert-to-markdown-install.sh && sh convert-to-markdown-install.sh`. With `curl ... | sh`, a failed download of `install.sh` prints an error but still exits 0.
 
 </details>
 
-### Other ways to install
-
-With the GitHub CLI logged in, this line downloads the same release with `gh`, which handles your token:
-
-```sh
-r=f0t0n/markitdown-converter; t=$(gh release view -R "$r" --json tagName -q .tagName) && d="$HOME/.local/share/convert-to-markdown.new" && mkdir -p "${d%/*}" && { mkdir "$d" || { echo "a leftover from an earlier try: rm -r '$d', then run this again" >&2; false; }; } && gh release download "$t" -R "$r" --archive=tar.gz -O - | tar -xz --strip-components=1 -C "$d" && [ -f "$d/install" ] && "$d/install" "$t"
-```
-
-From a clone, run `make install`: it installs the newest release tag pushed to `origin/main`.
+From a clone, run `make install` instead: it installs the newest release on `origin/main` as of your last fetch, and `make update` fetches first.
 
 ## Usage
 
@@ -225,7 +233,7 @@ The second line matters: the container protects your machine, but a document can
 
 ## Update
 
-Run the install line again, or `make update` from a clone (it fetches the tags, then runs `make install`). It installs the newest release over the old one, builds that release's image only if it is missing, and removes the older `markitdown-converter` images. If the build fails, the old installation keeps working.
+Run the [install command](#install) again, or `make update` from a clone (it fetches the tags, then runs `make install`). It installs the newest release over the old one, builds that release's image only if it is missing, and removes the older `markitdown-converter` images. If the build fails, the old installation keeps working.
 
 ## Uninstall
 

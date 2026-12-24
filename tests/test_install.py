@@ -22,7 +22,7 @@ import pytest
 
 import docker
 import install
-from conftest import PROJECT, FakeCurl, FakeDocker, FakeGh, TempRepo
+from conftest import PROJECT, FakeCurl, FakeDocker, TempRepo
 from fake_docker import load_images, save_images
 
 VERSION = docker.MARKITDOWN_VERSION
@@ -1095,246 +1095,16 @@ def test_make_uninstall_with_nothing_installed_exits_0(
     assert fake_docker.calls() == []
 
 
-# README's two install lines (Success Criterion 18), each extracted from README as written and run
-# with sh -c, against the fake gh or curl serving the release repo's tags as GitHub's tarballs
-
-GH_TOKEN_LIKE = re.compile(r"\bgh[opsur]_[A-Za-z0-9]+|\bgithub_pat_[A-Za-z0-9_]+")
-GH_LINE = "gh release download"
-CURL_LINE = "archive/refs/tags"
-
-
-def readme_one_liner(holding: str) -> str:
-    """The one line of README's sh blocks that holds `holding`."""
-    readme = (PROJECT / "README.md").read_text(encoding="utf-8")
-    blocks = re.findall(r"^```sh\n(.*?)^```$", readme, flags=re.MULTILINE | re.DOTALL)
-    lines = [line for block in blocks for line in block.splitlines() if holding in line]
-    assert len(lines) == 1, lines
-    return lines[0]
-
-
-def run_one_liner(
-    cwd: Path, extra_env: dict[str, str] | None = None, holding: str = GH_LINE
-) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        ["sh", "-c", readme_one_liner(holding)],
-        cwd=cwd,
-        env=os.environ | (extra_env or {}),
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-
-def test_the_readme_one_liner_installs_the_newest_release(
-    released: TempRepo, fake_gh: FakeGh, fake_docker: FakeDocker, isolated: Path, tmp_path: Path
-) -> None:
-    fake_gh.publish(released, "v0.1.0")
-    paths = install.paths(isolated)
-
-    result = run_one_liner(tmp_path)
-
-    assert result.returncode == 0, result.stderr
-    assert (paths.dest / "INSTALLED").read_text(encoding="utf-8") == "v0.1.0\n"
-    assert os.readlink(paths.link) == paths.link_target
-    assert not os.path.lexists(paths.new)
-    assert [call[-2] for call in fake_docker.calls_of("build")] == [REGULAR]
-    assert "installed v0.1.0" in result.stdout.splitlines()
-    repo = "f0t0n/markitdown-converter"
-    assert fake_gh.calls() == [
-        ["release", "view", "-R", repo, "--json", "tagName", "-q", ".tagName"],
-        ["release", "download", "v0.1.0", "-R", repo, "--archive=tar.gz", "-O", "-"],
-    ]
-
-
-def test_a_second_run_of_the_one_liner_updates_with_one_build_and_prunes(
-    released: TempRepo, fake_gh: FakeGh, fake_docker: FakeDocker, isolated: Path, tmp_path: Path
-) -> None:
-    fake_gh.publish(released, "v0.1.0")
-    assert run_one_liner(tmp_path).returncode == 0
-    release(released, "v0.2.0", NEW_VERSION)
-    fake_gh.publish(released, "v0.2.0")
-    builds_before = len(fake_docker.calls_of("build"))
-
-    result = run_one_liner(tmp_path)
-
-    assert result.returncode == 0, result.stderr
-    paths = install.paths(isolated)
-    assert (paths.dest / "INSTALLED").read_text(encoding="utf-8") == "v0.2.0\n"
-    new_builds = fake_docker.calls_of("build")[builds_before:]
-    assert [call[-2] for call in new_builds] == [f"{docker.REPOSITORY}:{NEW_VERSION}"]
-    assert fake_docker.images() == [f"{docker.REPOSITORY}:{NEW_VERSION}"]
-    assert no_pull_or_no_cache(fake_docker)
-    assert "installed v0.2.0 (was v0.1.0)" in result.stdout.splitlines()
-
-
-def test_a_failing_download_leaves_an_empty_dest_new_and_the_next_run_gives_the_rm_hint(
-    released: TempRepo,
-    fake_gh: FakeGh,
-    fake_docker: FakeDocker,
-    isolated: Path,
-    tmp_path: Path,
-) -> None:
-    fake_gh.publish(released, "v0.1.0")
-    paths = install.paths(isolated)
-
-    failed = run_one_liner(tmp_path, {"FAKE_GH_DOWNLOAD": "fail"})
-
-    assert failed.returncode != 0
-    assert os.listdir(paths.new) == []
-    assert not os.path.lexists(paths.dest)
-    assert not os.path.lexists(paths.link)
-    assert fake_docker.calls() == []
-    calls_before = len(fake_gh.calls())
-
-    rerun = run_one_liner(tmp_path)
-
-    assert rerun.returncode != 0
-    assert f"rm -r '{paths.new}'" in rerun.stderr
-    assert os.listdir(paths.new) == []
-    assert fake_docker.calls() == []
-    assert [call[:2] for call in fake_gh.calls()[calls_before:]] == [["release", "view"]]
-
-
-def test_the_one_liner_puts_no_token_on_gh_command_lines(
-    released: TempRepo, fake_gh: FakeGh, fake_docker: FakeDocker, tmp_path: Path
-) -> None:
-    fake_gh.publish(released, "v0.1.0")
-    token = "ghp_" + "a1B2c3D4e5F6g7H8i9J0" * 2
-
-    result = run_one_liner(tmp_path, {"GH_TOKEN": token})
-
-    assert result.returncode == 0, result.stderr
-    logged = (fake_gh.state / "argv.jsonl").read_text(encoding="utf-8")
-    assert token not in logged
-    assert not GH_TOKEN_LIKE.search(logged)
-
+# install.sh (SPEC-v0.3.0.md), piped into sh as README's command does. Most tests serve a release
+# whose `install` is a stand-in script, since they check only what install.sh itself does.
 
 REPO_URL = "https://github.com/f0t0n/markitdown-converter"
 LATEST_CALL = [
     *("-fsSL", "--proto", "=https", "-o", "/dev/null", "-w", "%{url_effective}"),
     f"{REPO_URL}/releases/latest",
 ]
-
-
-def run_curl_line(
-    cwd: Path, extra_env: dict[str, str] | None = None
-) -> subprocess.CompletedProcess[str]:
-    return run_one_liner(cwd, extra_env, holding=CURL_LINE)
-
-
-def test_the_curl_line_installs_the_newest_release(
-    released: TempRepo,
-    fake_gh: FakeGh,
-    fake_curl: FakeCurl,
-    fake_docker: FakeDocker,
-    isolated: Path,
-) -> None:
-    fake_gh.publish(released, "v0.1.0")
-    paths = install.paths(isolated)
-
-    result = run_curl_line(isolated)
-
-    assert result.returncode == 0, result.stderr
-    assert (paths.dest / "INSTALLED").read_text(encoding="utf-8") == "v0.1.0\n"
-    assert os.readlink(paths.link) == paths.link_target
-    assert not os.path.lexists(paths.new)
-    assert [call[-2] for call in fake_docker.calls_of("build")] == [REGULAR]
-    assert "installed v0.1.0" in result.stdout.splitlines()
-    assert fake_curl.calls() == [
-        LATEST_CALL,
-        ["-fsSL", "--proto", "=https", f"{REPO_URL}/archive/refs/tags/v0.1.0.tar.gz"],
-    ]
-    assert fake_gh.calls() == []
-
-
-def test_a_second_run_of_the_curl_line_updates_with_one_build_and_prunes(
-    released: TempRepo,
-    fake_gh: FakeGh,
-    fake_curl: FakeCurl,
-    fake_docker: FakeDocker,
-    isolated: Path,
-) -> None:
-    fake_gh.publish(released, "v0.1.0")
-    assert run_curl_line(isolated).returncode == 0
-    release(released, "v0.2.0", NEW_VERSION)
-    fake_gh.publish(released, "v0.2.0")
-    builds_before = len(fake_docker.calls_of("build"))
-
-    result = run_curl_line(isolated)
-
-    assert result.returncode == 0, result.stderr
-    paths = install.paths(isolated)
-    assert (paths.dest / "INSTALLED").read_text(encoding="utf-8") == "v0.2.0\n"
-    new_builds = fake_docker.calls_of("build")[builds_before:]
-    assert [call[-2] for call in new_builds] == [f"{docker.REPOSITORY}:{NEW_VERSION}"]
-    assert fake_docker.images() == [f"{docker.REPOSITORY}:{NEW_VERSION}"]
-    assert "installed v0.2.0 (was v0.1.0)" in result.stdout.splitlines()
-
-
-def test_a_failing_curl_download_leaves_an_empty_dest_new_and_the_next_run_gives_the_rm_hint(
-    released: TempRepo,
-    fake_gh: FakeGh,
-    fake_curl: FakeCurl,
-    fake_docker: FakeDocker,
-    isolated: Path,
-) -> None:
-    fake_gh.publish(released, "v0.1.0")
-    paths = install.paths(isolated)
-
-    failed = run_curl_line(isolated, {"FAKE_CURL_DOWNLOAD": "fail"})
-
-    assert failed.returncode != 0
-    assert os.listdir(paths.new) == []
-    assert not os.path.lexists(paths.dest)
-    assert not os.path.lexists(paths.link)
-    assert fake_docker.calls() == []
-    calls_before = len(fake_curl.calls())
-
-    rerun = run_curl_line(isolated)
-
-    assert rerun.returncode != 0
-    assert f"rm -r '{paths.new}'" in rerun.stderr
-    assert os.listdir(paths.new) == []
-    assert fake_docker.calls() == []
-    assert fake_curl.calls()[calls_before:] == [LATEST_CALL]
-
-
-def test_the_curl_line_refuses_before_any_write_when_there_is_no_release(
-    fake_curl: FakeCurl, fake_docker: FakeDocker, isolated: Path
-) -> None:
-    before = snapshot(isolated)
-
-    result = run_curl_line(isolated)
-
-    assert result.returncode != 0
-    assert f"no release found at {REPO_URL}" in result.stderr
-    assert snapshot(isolated) == before
-    assert fake_curl.calls() == [LATEST_CALL]
-    assert fake_docker.calls() == []
-
-
-def test_the_curl_line_refuses_a_prerelease_tag_before_any_write(
-    released: TempRepo,
-    fake_gh: FakeGh,
-    fake_curl: FakeCurl,
-    fake_docker: FakeDocker,
-    isolated: Path,
-) -> None:
-    release(released, "v1.2.3-rc1")
-    fake_gh.publish(released, "v1.2.3-rc1")
-    before = snapshot(isolated)
-
-    result = run_curl_line(isolated)
-
-    assert result.returncode != 0
-    assert f"no release found at {REPO_URL}" in result.stderr
-    assert snapshot(isolated) == before
-    assert fake_curl.calls() == [LATEST_CALL]
-    assert fake_docker.calls() == []
-
-
-# install.sh (SPEC-v0.3.0.md), piped into sh as README's command does. Most tests serve a release
-# whose `install` is a stand-in script, since they check only what install.sh itself does.
+SCRIPT_URL = "https://raw.githubusercontent.com/f0t0n/markitdown-converter/main/install.sh"
+README_COMMAND_LIMIT = 100  # characters (SPEC-v0.3.0.md, Success Criterion 1)
 
 INSTALL_SH = PROJECT / "install.sh"
 INSTALL_SH_ERROR = "convert-to-markdown install: error:"
@@ -1355,10 +1125,23 @@ def run_install_sh(
     )
 
 
-def publish_stand_in(fake_gh: FakeGh, script: str, name: str = "install") -> None:
+def readme_commands(holding: str) -> list[str]:
+    """The lines of README's sh blocks that hold `holding`."""
+    readme = (PROJECT / "README.md").read_text(encoding="utf-8")
+    blocks = re.findall(r"^```sh\n(.*?)^```$", readme, flags=re.MULTILINE | re.DOTALL)
+    return [line for block in blocks for line in block.splitlines() if holding in line]
+
+
+def run_command(command: str, cwd: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["sh", "-c", command], cwd=cwd, capture_output=True, text=True, check=False
+    )
+
+
+def publish_stand_in(fake_curl: FakeCurl, script: str, name: str = "install") -> None:
     """Make v9.9.9 the newest release, holding `script` as `name`, then a file big enough that
     half of the tarball still holds all of `script`."""
-    releases = fake_gh.state / "releases"
+    releases = fake_curl.state / "releases"
     releases.mkdir()
     with tarfile.open(releases / "v9.9.9.tar.gz", "w:gz") as archive:
         for path, content in ((name, script.encode()), ("lib", os.urandom(200_000))):
@@ -1366,20 +1149,22 @@ def publish_stand_in(fake_gh: FakeGh, script: str, name: str = "install") -> Non
             member.size = len(content)
             member.mode = 0o755
             archive.addfile(member, io.BytesIO(content))
-    (fake_gh.state / "latest").write_text("v9.9.9\n", encoding="utf-8")
+    (fake_curl.state / "latest").write_text("v9.9.9\n", encoding="utf-8")
 
 
-def test_install_sh_installs_the_newest_release_then_updates_it(
+def test_the_readme_command_installs_the_newest_release_then_updates_it(
     released: TempRepo,
-    fake_gh: FakeGh,
     fake_curl: FakeCurl,
     fake_docker: FakeDocker,
     isolated: Path,
 ) -> None:
-    fake_gh.publish(released, "v0.1.0")
+    fake_curl.publish(released, "v0.1.0")
     paths = install.paths(isolated)
 
-    first = run_install_sh(isolated)
+    [command] = readme_commands("| sh")
+    assert len(command) <= README_COMMAND_LIMIT
+
+    first = run_command(command, isolated)
 
     assert first.returncode == 0, first.stderr
     assert "installed v0.1.0" in first.stdout.splitlines()
@@ -1387,14 +1172,15 @@ def test_install_sh_installs_the_newest_release_then_updates_it(
     assert os.readlink(paths.link) == paths.link_target
     assert not os.path.lexists(paths.new)
     assert fake_curl.calls() == [
+        ["-fsSL", SCRIPT_URL],
         LATEST_CALL,
         ["-fsSL", "--proto", "=https", f"{REPO_URL}/archive/refs/tags/v0.1.0.tar.gz"],
     ]
 
     release(released, "v0.2.0", NEW_VERSION)
-    fake_gh.publish(released, "v0.2.0")
+    fake_curl.publish(released, "v0.2.0")
 
-    second = run_install_sh(isolated)
+    second = run_command(command, isolated)
 
     assert second.returncode == 0, second.stderr
     assert "installed v0.2.0 (was v0.1.0)" in second.stdout.splitlines()
@@ -1405,12 +1191,28 @@ def test_install_sh_installs_the_newest_release_then_updates_it(
     assert fake_docker.images() == [f"{docker.REPOSITORY}:{NEW_VERSION}"]
 
 
+def test_the_readme_steps_to_read_the_script_first_run_the_same_script(
+    fake_curl: FakeCurl, isolated: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    publish_stand_in(fake_curl, "#!/bin/sh\necho ran\n")
+    bin_dir = tmp_path / "less-bin"
+    bin_dir.mkdir()
+    (bin_dir / "less").write_text('#!/bin/sh\nexec cat "$1"\n', encoding="utf-8")
+    (bin_dir / "less").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+
+    result = run_command("\n".join(readme_commands("convert-to-markdown-install.sh")), isolated)
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == INSTALL_SH.read_text(encoding="utf-8") + "ran\n"
+
+
 @pytest.mark.parametrize("newest", [None, "v1.2.3-rc1"])
 def test_install_sh_refuses_before_any_write_without_a_usable_release(
-    fake_gh: FakeGh, fake_curl: FakeCurl, isolated: Path, newest: str | None
+    fake_curl: FakeCurl, isolated: Path, newest: str | None
 ) -> None:
     if newest:
-        (fake_gh.state / "latest").write_text(f"{newest}\n", encoding="utf-8")
+        (fake_curl.state / "latest").write_text(f"{newest}\n", encoding="utf-8")
 
     result = run_install_sh(isolated)
 
@@ -1449,9 +1251,9 @@ def test_install_sh_refuses_a_home_that_is_no_absolute_path_before_any_call(
 
 
 def test_install_sh_refuses_a_staging_folder_it_did_not_create_and_leaves_it(
-    fake_gh: FakeGh, fake_curl: FakeCurl, isolated: Path
+    fake_curl: FakeCurl, isolated: Path
 ) -> None:
-    publish_stand_in(fake_gh, "#!/bin/sh\necho ran\n")
+    publish_stand_in(fake_curl, "#!/bin/sh\necho ran\n")
     new = install.paths(isolated).new
     new.mkdir(parents=True)
     (new / "theirs").write_text("another install", encoding="utf-8")
@@ -1494,9 +1296,9 @@ def test_install_sh_cut_off_anywhere_before_its_final_call_does_nothing(
 
 @pytest.mark.parametrize("download", ["fail", "half"])
 def test_install_sh_after_a_failed_download_the_same_command_just_works(
-    fake_gh: FakeGh, fake_curl: FakeCurl, isolated: Path, download: str
+    fake_curl: FakeCurl, isolated: Path, download: str
 ) -> None:
-    publish_stand_in(fake_gh, "#!/bin/sh\necho ran\n")
+    publish_stand_in(fake_curl, "#!/bin/sh\necho ran\n")
 
     failed = run_install_sh(isolated, {"FAKE_CURL_DOWNLOAD": download})
 
@@ -1509,9 +1311,9 @@ def test_install_sh_after_a_failed_download_the_same_command_just_works(
 
 
 def test_install_sh_refuses_a_release_without_an_installer_and_removes_its_folder(
-    fake_gh: FakeGh, fake_curl: FakeCurl, isolated: Path
+    fake_curl: FakeCurl, isolated: Path
 ) -> None:
-    publish_stand_in(fake_gh, "#!/bin/sh\necho ran\n", name="other")
+    publish_stand_in(fake_curl, "#!/bin/sh\necho ran\n", name="other")
 
     result = run_install_sh(isolated)
 
@@ -1522,9 +1324,9 @@ def test_install_sh_refuses_a_release_without_an_installer_and_removes_its_folde
 
 @pytest.mark.parametrize("signum", [signal.SIGINT, signal.SIGHUP, signal.SIGTERM])
 def test_install_sh_interrupted_while_downloading_removes_its_folder(
-    fake_gh: FakeGh, fake_curl: FakeCurl, isolated: Path, signum: signal.Signals
+    fake_curl: FakeCurl, isolated: Path, signum: signal.Signals
 ) -> None:
-    publish_stand_in(fake_gh, "#!/bin/sh\necho ran\n")
+    publish_stand_in(fake_curl, "#!/bin/sh\necho ran\n")
     with INSTALL_SH.open(encoding="utf-8") as script:
         process = subprocess.Popen(
             ["sh"],
@@ -1548,13 +1350,12 @@ def test_install_sh_interrupted_while_downloading_removes_its_folder(
 
 
 def test_install_sh_signalled_while_it_creates_its_folder_leaves_nothing_behind(
-    fake_gh: FakeGh,
     fake_curl: FakeCurl,
     isolated: Path,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    publish_stand_in(fake_gh, "#!/bin/sh\necho ran\n")
+    publish_stand_in(fake_curl, "#!/bin/sh\necho ran\n")
     bin_dir = tmp_path / "mkdir-bin"
     bin_dir.mkdir()
     shim = bin_dir / "mkdir"
@@ -1570,11 +1371,11 @@ def test_install_sh_signalled_while_it_creates_its_folder_leaves_nothing_behind(
 
 
 def test_install_sh_becomes_the_installer_and_leaves_the_folder_to_it(
-    fake_gh: FakeGh, fake_curl: FakeCurl, isolated: Path
+    fake_curl: FakeCurl, isolated: Path
 ) -> None:
     # The stand-in moves DEST.new away, as the installer does, and a second install creates its own.
     publish_stand_in(
-        fake_gh,
+        fake_curl,
         "#!/bin/sh\n"
         'echo "$$ $1 $(cat)"\n'
         'd=$HOME/.local/share/convert-to-markdown\nmv "$d.new" "$d"\nmkdir "$d.new"\n'
@@ -1595,10 +1396,10 @@ def test_install_sh_becomes_the_installer_and_leaves_the_folder_to_it(
 
 
 def test_install_sh_leaves_ctrl_c_working_in_the_installer(
-    fake_gh: FakeGh, fake_curl: FakeCurl, isolated: Path
+    fake_curl: FakeCurl, isolated: Path
 ) -> None:
     publish_stand_in(
-        fake_gh,
+        fake_curl,
         f"#!{shutil.which('python3')}\n"
         "import signal\n"
         "print(signal.getsignal(signal.SIGINT) is signal.default_int_handler)\n"

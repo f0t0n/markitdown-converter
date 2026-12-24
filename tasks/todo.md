@@ -23,14 +23,16 @@ Each task: a failing test first, then the code, then `code-reviewer` and `securi
 ### Task 34: README shows the short command
 
 **Acceptance criteria:**
-- [ ] README's Install has one command to paste, at most 100 characters, then how to read the script first; Update says to run it again; the two cases that leave `DEST.new` behind are named
-- [ ] A test runs the command exactly as README shows it
-- [ ] The `gh` line, its tests and the parts of the fakes only it used are gone; the published releases live in `FakeCurl`
-- [ ] `SECURITY.md` names `install.sh`; `CHANGELOG.md` has the change under `[Unreleased]`
+- [x] README's Install has one command to paste, at most 100 characters, then how to read the script first; Update says to run it again; the two cases that leave `DEST.new` behind are named
+- [x] A test runs the command exactly as README shows it
+- [x] The `gh` line, its tests and the parts of the fakes only it used are gone; the published releases live in `FakeCurl`
+- [x] `SECURITY.md` names `install.sh`; `CHANGELOG.md` has the change under `[Unreleased]`
 
 **Verification:** `make check`; `claims-checker` on the new README text.
 
 **Dependencies:** 33
+
+**Done 2026-12-24:** `claims-checker` checked 25 claims and found 4 problems, all fixed. `security-auditor` had the read-first steps split in two, so that pasting them can't run a script the reader has just decided against. `code-reviewer` approved, and its two suggested breaks are caught.
 
 ### Task 35: Fold the spec and release v0.3.0
 

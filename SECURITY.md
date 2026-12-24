@@ -9,12 +9,12 @@ Say which version you use (`cat ~/.local/share/convert-to-markdown/INSTALLED`), 
 ## What is in scope
 
 - the `convert-to-markdown` command;
-- the installer and the uninstaller;
-- the install lines in the README;
+- `install.sh`, which the README's install command runs straight from `main`;
+- the installer and the uninstaller in each release;
 - the isolation of the container a document is converted in: no network (`--network none`) and no folder of yours mounted. The document goes in on stdin, and only stdout and stderr come back.
 
 A flaw in how [markitdown](https://github.com/microsoft/markitdown) itself reads a document belongs to that project, unless it gets past that isolation.
 
 ## Supported version
 
-The newest [release](https://github.com/f0t0n/markitdown-converter/releases/latest). A fix ships as a new release; to get it, [update](README.md#update).
+The newest [release](https://github.com/f0t0n/markitdown-converter/releases/latest). A fix ships as a new release; to get it, [update](README.md#update). A fix to `install.sh` is live as soon as it is on `main`.
