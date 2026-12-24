@@ -140,7 +140,7 @@ Audio (`.wav .mp3 .m4a .mp4`) is listed by markitdown but fails in this image (D
 
 - Python ≥ 3.11, standard library only, in `lib/`; a POSIX sh entry `bin/convert-to-markdown`.
 - Docker (Docker Desktop on the macOS host), markitdown v0.1.10 built from upstream's Dockerfile.
-- Dev tools, locked in `uv.lock` (owner commit): ruff, pyright, pytest, pytest-cov, pytest-xdist (`make test` runs 4 workers), diff-cover; shellcheck and gitleaks from the system.
+- Dev tools, locked in `uv.lock` (owner commit): ruff, pyright, pytest, pytest-cov, pytest-xdist (`make test` runs one worker per CPU), diff-cover; shellcheck and gitleaks from the system.
 
 ## Commands
 
@@ -405,6 +405,8 @@ Each with the trigger that would bring it in.
 - A `textconv` driver or color setting in the repository's own config (`.git/config` and any file it includes or enables: `include.path`, `includeIf`, `config.worktree`): accepted, like the hook. Whoever can write it can already turn the hook off (`core.hooksPath`). `make secrets`' guard and scan no longer read global or system config (`SPEC-diff-config.md`), so the textconv residual `SPEC-binary-fixtures.md` accepted is closed when the driver comes from either of them.
 - `GIT_CONFIG_COUNT` or `GIT_CONFIG_PARAMETERS` in the caller's environment: the hook's `env -i` already drops them, and only the owner's own `make secrets && git commit --no-verify` path keeps them. Revisit only if a check starts running outside the hook as someone else.
 - `make binaries`' numstat half still reads global config, which `make secrets` no longer does, so the two can disagree about what is binary. `secrets`' guard refuses a disagreement that would hide text from gitleaks, and the other direction only refuses more. Revisit if a staged binary without a NUL byte is shown to hide a secret.
+- Sharing the installer tests' setup to save time: at most about 1.2 s (`SPEC-test-workers.md`), and those tests would then depend on each other's files. Worth another look if `make check` passes 20 s on a quiet VM.
+- Moving slow tests out of the hook: if `make check` passes 30 s on a quiet VM. The owner accepts that it can pass 30 s when the machine is busy. The limit in `CONSTRAINTS.md` stays 30 s.
 - A `doctor` notice when global config sets a `textconv` driver or `color.ui=always`: only if someone here uses one on purpose. The scan ignores them.
 - A `doctor` notice or a hook refusal when `refs/replace/` is non-empty: if a replace ref is ever found in this repository. The checks already ignore replace refs; a warning would help only someone who uses them on purpose.
 - Grafts (`.git/info/grafts`), alternates and `GIT_OBJECT_DIRECTORY`: only if one is shown to change what `gitleaks --staged` or `git diff --cached` reads. Grafts change only a commit's parents, which neither scan reads, and the hook's `env -i` drops the variables.

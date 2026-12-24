@@ -1,6 +1,6 @@
 # Spec Delta: one test worker per CPU, so the hook is faster on a busy machine (backlog B11)
 
-Status: approved by the owner 2026-12-24; the busy target relaxed by the owner the same day, after Task 38's first timings (Success criteria, 1)
+Status: implemented 2026-12-24 (folded into `SPEC.md`). Approved by the owner 2026-12-24; the busy target relaxed by the owner the same day, after Task 38's first timings (Success criteria, 1)
 
 A change to how this repo is developed: it ships no release and adds no `CHANGELOG.md` line. Size M (`tasks/backlog.md`): it needs an owner commit for the checks' own files.
 

@@ -4,8 +4,8 @@ Source spec: SPEC-test-workers.md
 
 Approved by the owner 2026-12-24. Two tasks, in order. Acceptance criteria are in `tasks/todo.md`.
 
-- [ ] Task 38: `make test` runs one worker per CPU, at most 15 s on a quiet VM and at least 25% faster on a busy one (owner commit)
-- [ ] Task 39: fold the spec into `SPEC.md` and close B11
+- [x] Task 38: `make test` runs one worker per CPU, at most 15 s on a quiet VM and at least 25% faster on a busy one (owner commit)
+- [x] Task 39: fold the spec into `SPEC.md` and close B11
 
 ### Checkpoint O: Complete
 - [ ] Success Criteria 1–4 are met, the owner approves, and the plan and todo move to `tasks/done/test-workers/`

@@ -8,10 +8,10 @@ Each task: `code-reviewer` and `security-auditor` on the diff, then one commit. 
 
 **Acceptance criteria:**
 - [x] Before the change, `make check` is timed in the hook's form, three quiet runs and three with 8 busy loops
-- [ ] The `Makefile`'s `test` recipe runs `pytest -n auto`, and its help text and `CONSTRAINTS.md`'s Tests row say one worker per CPU; nothing else in either file changes
+- [x] The `Makefile`'s `test` recipe runs `pytest -n auto`, and its help text and `CONSTRAINTS.md`'s Tests row say one worker per CPU; nothing else in either file changes
 - [x] After it, three quiet runs each take ≤ 15 s; over three busy pairs (4 workers, then the change, back to back) the change takes at least 25% less time in total; all pass, and the timings are recorded here
 - [x] The number of tests collected and `lib/`'s total coverage are the same before and after (from `coverage.xml`)
-- [ ] **(owner step)** The owner commits the two files alone, after `make secrets`, as CONSTRAINTS.md, Floor, says, and pushes; CI's `check` job is green, and `make check` passes on the Mac
+- [x] **(owner step)** The owner commits the two files alone, after `make secrets`, as CONSTRAINTS.md, Floor, says, and pushes; CI's `check` job is green, and `make check` passes on the Mac
 
 **Verification:** the timed runs, one after another; a comparison of test count and coverage. If the spec's criterion 1 fails, stop and show the timings.
 
@@ -26,11 +26,15 @@ Each task: `code-reviewer` and `security-auditor` on the diff, then one commit. 
 - Busy pairs, 4 workers then one per CPU: 87.0 and 56.3 s, 75.9 and 50.1 s, 50.4 and 29.8 s. In total 213.4 and 136.2 s: 36% less.
 - Busy, before the change, unpaired: 45.0, 80.2 and 55.7 s. The first target, 30 s on a busy VM, was dropped by the owner after these and the first pair.
 
+**Committed by the owner 2026-12-24** (`18d767a`, the two files alone), and pushed:
+- Mac: the commit went through the hook, which runs `make check`. `coverage.xml`, written between the commit and the push, counts 515 lines against the VM's 509, so it came from the Mac.
+- CI on `18d767a`: `check` and `e2e` green (run 51616563235).
+
 ### Task 39: Fold the spec and close B11
 
 **Acceptance criteria:**
-- [ ] `SPEC.md`, Tech Stack, says `make test` runs one worker per CPU, and Out of Scope has the installer tests' setup with its trigger; the delta is `implemented`; backlog row B11 is gone
-- [ ] No text outside `tasks/` and the delta spec still says 4 workers
+- [x] `SPEC.md`, Tech Stack, says `make test` runs one worker per CPU, and Out of Scope has the installer tests' setup with its trigger; the delta is `implemented`; backlog row B11 is gone
+- [x] No text outside `tasks/` and the delta spec still says 4 workers
 
 **Verification:** `git grep -nE -e '4 workers|-n 4' -- . ':!tasks' ':!SPEC-test-workers.md'` prints nothing; `make check` through the hook.
 
