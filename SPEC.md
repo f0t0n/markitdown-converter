@@ -268,6 +268,8 @@ tests/                  → pytest: test_paths.py, test_cli.py, test_entry.py, t
 tests/fake_docker.py    → a fake `docker` put first on PATH, keeping image state (ls, rm and its in-use refusal, inspect); env vars pick its behaviour; logs its argv
 tests/fake_gh.py        → a fake `gh` serving a `git archive` tarball for `release view` / `release download`; logs its argv
 tests/fake_curl.py      → a fake `curl` serving the same releases to README's `curl` line; refuses any other argv; logs its argv
+tests/coverage_badge.py → draws README's coverage badge, assets/coverage.svg, from coverage.xml; run before a release
+assets/                 → README's images (SVG text); not shipped
 tests/fixtures/         → text-only fixtures (ASCII PDF, CSV, HTML); DOCX built at test time with zipfile
 tests/e2e/              → end-to-end script against real Docker, run by `make e2e`
 .github/workflows/check.yml → CI, on every PR and push to main (CONSTRAINTS.md, CI row; owner commit)

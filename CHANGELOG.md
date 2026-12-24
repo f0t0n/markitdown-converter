@@ -10,6 +10,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 - Install and update with one `curl` line, with no GitHub login (README, Install).
 - Requirements and supported platforms in the README.
+- The README says why to convert to Markdown, why to use this tool rather than MarkItDown itself, how it works, and what each exit code means.
 
 ### Changed
 

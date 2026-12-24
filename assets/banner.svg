@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" role="img" aria-labelledby="t d">
+  <title id="t">convert-to-markdown</title>
+  <desc id="d">PDF, PowerPoint, Word, Excel, HTML and EPUB files go into a sealed container with no network, and token-efficient Markdown comes out.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1220"/>
+      <stop offset="1" stop-color="#16243f"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="400" rx="20" fill="url(#bg)"/>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', monospace" font-weight="700" text-anchor="middle">
+    <text x="600" y="72" font-size="42" fill="#f4f7fb">convert-to-markdown</text>
+  </g>
+  <text x="600" y="108" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="21" fill="#a9b8d0" text-anchor="middle">Documents in. Markdown out. Nothing leaves your machine.</text>
+
+  <!-- documents -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', monospace" font-size="17" font-weight="700" text-anchor="middle">
+    <g transform="translate(64 132) rotate(-5 42 50)">
+      <path d="M0 7a7 7 0 0 1 7-7h53l24 24v69a7 7 0 0 1-7 7H7a7 7 0 0 1-7-7z" fill="#f4f7fb"/>
+      <path d="M60 0l24 24H60z" fill="#c3cede"/>
+      <rect y="42" width="84" height="30" fill="#d13438"/>
+      <text x="42" y="63" fill="#fff">PDF</text>
+    </g>
+    <g transform="translate(168 128)">
+      <path d="M0 7a7 7 0 0 1 7-7h53l24 24v69a7 7 0 0 1-7 7H7a7 7 0 0 1-7-7z" fill="#f4f7fb"/>
+      <path d="M60 0l24 24H60z" fill="#c3cede"/>
+      <rect y="42" width="84" height="30" fill="#c2571a"/>
+      <text x="42" y="63" fill="#fff">PPTX</text>
+    </g>
+    <g transform="translate(272 132) rotate(5 42 50)">
+      <path d="M0 7a7 7 0 0 1 7-7h53l24 24v69a7 7 0 0 1-7 7H7a7 7 0 0 1-7-7z" fill="#f4f7fb"/>
+      <path d="M60 0l24 24H60z" fill="#c3cede"/>
+      <rect y="42" width="84" height="30" fill="#2f6fd0"/>
+      <text x="42" y="63" fill="#fff">DOCX</text>
+    </g>
+    <g transform="translate(64 242) rotate(5 42 50)">
+      <path d="M0 7a7 7 0 0 1 7-7h53l24 24v69a7 7 0 0 1-7 7H7a7 7 0 0 1-7-7z" fill="#f4f7fb"/>
+      <path d="M60 0l24 24H60z" fill="#c3cede"/>
+      <rect y="42" width="84" height="30" fill="#1b7f4d"/>
+      <text x="42" y="63" fill="#fff">XLSX</text>
+    </g>
+    <g transform="translate(168 246)">
+      <path d="M0 7a7 7 0 0 1 7-7h53l24 24v69a7 7 0 0 1-7 7H7a7 7 0 0 1-7-7z" fill="#f4f7fb"/>
+      <path d="M60 0l24 24H60z" fill="#c3cede"/>
+      <rect y="42" width="84" height="30" fill="#7a4fd0"/>
+      <text x="42" y="63" fill="#fff">HTML</text>
+    </g>
+    <g transform="translate(272 242) rotate(-5 42 50)">
+      <path d="M0 7a7 7 0 0 1 7-7h53l24 24v69a7 7 0 0 1-7 7H7a7 7 0 0 1-7-7z" fill="#f4f7fb"/>
+      <path d="M60 0l24 24H60z" fill="#c3cede"/>
+      <rect y="42" width="84" height="30" fill="#0e7c86"/>
+      <text x="42" y="63" fill="#fff">EPUB</text>
+    </g>
+  </g>
+
+  <!-- arrows -->
+  <g fill="none" stroke="#5fd0c5" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M400 240h48m-14-14l14 14-14 14"/>
+    <path d="M752 240h48m-14-14l14 14-14 14"/>
+  </g>
+
+  <!-- the container -->
+  <rect x="476" y="152" width="248" height="176" rx="16" fill="#0b1220" stroke="#5fd0c5" stroke-width="4"/>
+  <g stroke="#24405c" stroke-width="4" stroke-linecap="round">
+    <path d="M504 176v128M528 176v128M672 176v128M696 176v128"/>
+  </g>
+  <path d="M582 226v-16a18 18 0 0 1 36 0v16" fill="none" stroke="#f4f7fb" stroke-width="8"/>
+  <rect x="566" y="224" width="68" height="54" rx="9" fill="#f4f7fb"/>
+  <path d="M600 244v14" stroke="#0b1220" stroke-width="8" stroke-linecap="round"/>
+
+  <!-- the Markdown file -->
+  <g transform="translate(850 158)">
+    <path d="M0 10a10 10 0 0 1 10-10h150l40 40v114a10 10 0 0 1-10 10H10a10 10 0 0 1-10-10z" fill="#f4f7fb"/>
+    <path d="M160 0l40 40h-40z" fill="#c3cede"/>
+    <g stroke="#0b1220" stroke-width="13" fill="none" stroke-linejoin="miter">
+      <path d="M32 120V62l27 32 27-32v58"/>
+      <path d="M140 58v54"/>
+    </g>
+    <path d="M112 96h56l-28 32z" fill="#0b1220"/>
+  </g>
+
+  <g font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="19" fill="#a9b8d0" text-anchor="middle">
+    <text x="210" y="376">slides, reports, sheets, pages, books</text>
+    <text x="600" y="376">sealed container, no network</text>
+    <text x="950" y="376">clean, token-efficient Markdown</text>
+  </g>
+</svg>
