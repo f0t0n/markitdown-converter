@@ -75,7 +75,7 @@ Details, acceptance criteria and verification are in `tasks/todo.md`.
 |------|--------|------------|
 | A secret reaches a ref GitHub keeps for good (a PR ref, or a commit dropped by a force-push) | High: it can't be removed once public | No test PR carries a token-shaped string (Success Criterion 6). Task 31 scans every fetched ref, the PR refs and the activity API's dropped SHAs. Any finding stops the switch |
 | gitleaks ignores `--diff-merges=first-parent` in `--log-opts` | High: content added while resolving a merge goes unscanned | Task 25 measures it first (Assumption 4), and the token-in-merge tests prove it for both targets |
-| A recipe uses a GNU Make 4 or GNU-only tool feature | Med: the macOS CI job and the host break | The `secrets-*` tests run on the host under GNU Make 3.81 before the owner commit. CI's `macos-15` job then keeps it that way |
+| A recipe uses a GNU Make 4 or GNU-only tool feature | Med: the macOS CI job and the host break | The `secrets-*` tests run on the host under GNU Make 3.81 before the owner commit. `make check` on the owner's Mac before each release then keeps it that way (CI has no macOS job since 2026-12-24) |
 | A tool hash or action SHA in the workflow is wrong | Med: CI is red on its first run | The hashes come from the owner's host script, not from memory. Checkpoint J's first run is their test |
 | `e2e` turns red from upstream drift (Decision 5) | Low: a red run unrelated to the PR | Noted in `CONTRIBUTING.md`'s CI paragraph. A drift fix is its own change |
 | A README claim is wrong (a platform, the images sentence, GitHub's fork-PR approval default) | Med: a stranger's first contact is false | Each is measured or cited. `claims-checker` checks Tasks 28 and 29, and an unmeasured claim is dropped |

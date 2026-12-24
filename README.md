@@ -26,7 +26,7 @@ To work on it, you need a few more tools: see [Development](#development).
 
 | Platform | Status |
 |---|---|
-| macOS on Apple Silicon, with Docker Desktop | Tested end to end; CI also runs the checks on it, without Docker |
+| macOS on Apple Silicon, with Docker Desktop | Tested end to end on the owner's Mac before each release, not by CI: GitHub's macOS runners often [never start](https://github.com/actions/runner-images/issues/15291) |
 | Linux on x86_64 | Tested by CI, conversions with real Docker included |
 | macOS on Intel, Linux on arm64 | Should work; untested |
 | Windows, inside WSL 2 with Docker | Untested. Outside WSL it isn't supported |

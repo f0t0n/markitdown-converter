@@ -1,6 +1,6 @@
 # Spec Delta: anyone can install, use and contribute once the repository is public (backlog B9)
 
-Status: approved by the owner 2026-12-16. Proposed 2026-12-14. Revised 2026-12-16 after `software-architect`'s first review (one Critical, six Required and five Optional findings, all folded in; the owner's answers of 2026-12-16 settled its three open decisions), again after its second review (no Critical; six Required and four Optional findings, all folded in) and its third (one Required, four Optional, all folded in). Its fourth review approved, and its two Optional findings are folded in. Widened 2026-12-24 during Task 28, after `security-auditor`: the protected paths (New Behavior 6) also cover all of `.githooks/`, `.gitignore` and `.ignore`, and any agent instruction file. Release: v0.2.0. Size L (`tasks/backlog.md`).
+Status: approved by the owner 2026-12-16. Proposed 2026-12-14. Revised 2026-12-16 after `software-architect`'s first review (one Critical, six Required and five Optional findings, all folded in; the owner's answers of 2026-12-16 settled its three open decisions), again after its second review (no Critical; six Required and four Optional findings, all folded in) and its third (one Required, four Optional, all folded in). Its fourth review approved, and its two Optional findings are folded in. Widened 2026-12-24 during Task 28, after `security-auditor`: the protected paths (New Behavior 6) also cover all of `.githooks/`, `.gitignore` and `.ignore`, and any agent instruction file. Changed 2026-12-24 at the owner's request: CI runs on ubuntu only, since GitHub's macOS runners often never start (https://github.com/actions/runner-images/issues/15291); macOS is checked by `make check` and `make e2e` on the owner's Mac, before each release, and by `make check` after an outside PR is merged; contributors on a Mac must run CI's steps there before opening a PR (`CONTRIBUTING.md`). Where the text below still says `macos-15`, a matrix or both `check` jobs, this replaces it. Release: v0.2.0. Size L (`tasks/backlog.md`).
 
 ## Objective
 
@@ -84,7 +84,7 @@ Checkpoint A of v0.1.0 already proved on the host that GitHub's tag tarball hono
 
 2. **README, a Requirements section** before Install, replacing the requirement sentences. It covers:
    - **Platforms:**
-     - macOS on Apple Silicon with Docker Desktop: tested end to end by the owner; CI runs the checks on an arm64 macOS runner.
+     - macOS on Apple Silicon with Docker Desktop: tested end to end by the owner on a Mac before each release; not in CI (GitHub's macOS runners often never start).
      - macOS on Intel: expected to work, untested.
      - Linux (x86_64): CI runs the checks and the end-to-end conversion against real Docker. arm64 Linux is expected to work and is untested.
      - Windows: only inside WSL 2 with Docker, and untested.
@@ -313,6 +313,7 @@ These are only the deltas; everything else inherits from `SPEC.md` and `CONSTRAI
 ## Out of Scope (Deferred)
 
 - **Diff coverage against the PR base in CI** (`COVER_BASE` passed to `make cover`): if an outside PR is merged with changed lines no test covers.
+- **`make check` on macOS in CI:** when https://github.com/actions/runner-images/issues/15291 is closed as fixed. The matrix is in git (`225014d`).
 - **`make e2e` on macOS in CI:** only if GitHub's macOS runners gain Docker.
 - **arm64 Linux, Intel macOS and Windows/WSL in CI:** after the first user report from one of them.
 - **A branch ruleset requiring CI on `main`:** it would refuse `make release`'s direct push. Revisit with an owner bypass if a red PR is ever merged by mistake.

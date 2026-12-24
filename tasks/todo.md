@@ -337,6 +337,7 @@ The owner's workflow commit is `225014d`, made through the hook (356 passed).
   - `SPEC-open-source.md`: `Status: implemented`;
   - `tasks/backlog.md`: row B9 is removed;
   - `CHANGELOG.md`: `[Unreleased]` becomes `## [0.2.0] - <date>`, with a fresh empty `[Unreleased]` above it.
+- **(owner step)** On the Mac, on the fold's commit: `make check` and `make e2e` pass (CONSTRAINTS.md, SHIP row; CI has no macOS job).
 - `make release-check V=0.2.0`, then `make tag V=0.2.0`. The agent hands over the printed command.
 - **(owner step)** `make release V=0.2.0`, then the README `curl` line on the Mac installs v0.2.0.
 

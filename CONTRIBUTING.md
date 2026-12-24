@@ -26,10 +26,24 @@ make doctor                           # says what is still missing
 
 ## What CI runs
 
-On every pull request:
+On every pull request, on Ubuntu:
 
-- on Ubuntu and macOS, a scan of your commits for secrets and binary files (`make secrets-range`), then `make check`;
-- on Ubuntu, `make e2e`: it builds the image and converts sample PDF, DOCX, XLSX, CSV, HTML, JSON, XML, ZIP and PNG files with real Docker.
+- a scan of your commits for secrets and binary files (`make secrets-range`), then `make check`;
+- `make e2e`: it builds the image and converts sample PDF, DOCX, XLSX, CSV, HTML, JSON, XML, ZIP and PNG files with real Docker.
+
+### On a Mac, run these steps yourself
+
+CI doesn't test macOS, because GitHub's macOS runners often never start ([actions/runner-images#15291](https://github.com/actions/runner-images/issues/15291)). So if you work on a Mac, you must run CI's steps on it before you open the pull request, and again after each change to it. Work on a branch, not on your own `main`: the first command scans what the branch adds to `main`. With the branch rebased onto an up-to-date `main`, and Docker running:
+
+```sh
+make secrets-range BASE=main HEAD=HEAD   # scans your commits for secrets and binary files
+make check                               # the hook's checks
+make e2e                                 # real conversions; it first removes this tool's dev images
+```
+
+Say in the pull request that they passed, and on which macOS version. If you don't have a Mac, say that instead: the maintainer runs `make check` on one after your pull request is merged, and `make check` and `make e2e` before each release.
+
+### Approval and failures
 
 If it is your first contribution here, a maintainer has to approve the run before it starts.
 
