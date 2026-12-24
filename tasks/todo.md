@@ -267,17 +267,19 @@ The owner's workflow commit is `225014d`, made through the hook (356 passed).
 - **`CHANGELOG.md` `[Unreleased]`, `### Changed`:** "The licence's copyright holder is Eugene Naydenov".
 
 **Acceptance criteria:**
-- [ ] `git grep -n 'f0t0n' -- LICENSE` finds nothing (Success Criterion 4)
-- [ ] The MIT text is otherwise unchanged
+- [x] `git grep -n 'f0t0n' -- LICENSE` finds nothing (Success Criterion 4)
+- [x] The MIT text is otherwise unchanged
 
 **Verification:**
-- [ ] `make check`
+- [x] `make check`
 
 **Dependencies:** None (ordered here with the docs)
 
 **Files likely touched:** `LICENSE`, `CHANGELOG.md`
 
 **Estimated scope:** XS
+
+**Evidence (2026-12-24, VM):** `LICENSE` differs from `a42b086` in the holder's name only; `make check`: 361 passed.
 
 ### Checkpoint K: Ready to go public
 - [ ] Success Criteria 1–5 and 8–10 are met
@@ -331,7 +333,7 @@ The owner's workflow commit is `225014d`, made through the hook (356 passed).
   - the report form linked in `SECURITY.md` opens for a logged-in user;
   - a public repository of the owner's with no Release redirects `releases/latest` to `/releases`. If it doesn't, the fake and test 4 follow what it does, as a fix before the release.
 - **Fold** (Success Criterion 12):
-  - `SPEC.md`: Decision 11 gains path C; Install gets its table row and README line; Commands gets the targets; Testing Strategy and Out of Scope are updated;
+  - `SPEC.md`: Decision 11 gains path C; Install gets its table row and README line; Commands gets the targets; Testing Strategy and Out of Scope are updated. Audio's reason becomes README's (no network for the web service that transcribes it), not New Behavior 2's `flac` one (Task 29);
   - `SPEC-open-source.md`: `Status: implemented`;
   - `tasks/backlog.md`: row B9 is removed;
   - `CHANGELOG.md`: `[Unreleased]` becomes `## [0.2.0] - <date>`, with a fresh empty `[Unreleased]` above it.

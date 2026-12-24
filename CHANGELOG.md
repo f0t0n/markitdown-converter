@@ -9,6 +9,10 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - Install and update with one `curl` line, with no GitHub login (README, Install).
 - Requirements and supported platforms in the README.
 
+### Changed
+
+- The licence's copyright holder is Eugene Naydenov.
+
 ## [0.1.1] - 2026-12-14
 
 ### Fixed
