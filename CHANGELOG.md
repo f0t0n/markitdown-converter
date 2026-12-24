@@ -4,6 +4,10 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Added
+
+- The uninstaller is easy to find: the installer and `convert-to-markdown --help` show its path, and `convert-to-markdown --uninstall` answers with the command to run. It removes nothing itself.
+
 ## [0.3.0] - 2026-12-24
 
 ### Added

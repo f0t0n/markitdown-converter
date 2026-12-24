@@ -566,6 +566,7 @@ HELP_HEADINGS = [
     "Output streams (the same whether a person or an agent runs it):",
     "Exit codes:",
     "Image:",
+    "Uninstall:",
 ]
 
 
@@ -604,6 +605,54 @@ def test_help_holds_every_section_in_order(capfd: pytest.CaptureFixture[str]) ->
     assert [block.splitlines()[0] for block in text.split("\n\n")] == HELP_HEADINGS
     assert text.endswith("\n")
     assert not text.endswith("\n\n")
+
+
+def test_help_names_the_uninstaller(capfd: pytest.CaptureFixture[str]) -> None:
+    section = _section(_help(capfd), "Uninstall:")
+
+    assert section.startswith("Uninstall: ~/.local/share/convert-to-markdown/uninstall ")
+
+
+# --uninstall is a signpost (SPEC-v0.4.0.md): it names the uninstaller and removes nothing.
+
+
+@pytest.mark.parametrize(
+    "others", [[], ["a.csv"], ["-f", "-o", "b.md", "a.csv"], ["--prepare"], ["--rebuild"]]
+)
+def test_uninstall_names_the_uninstaller_and_removes_nothing(
+    work: Path, ready: FakeDocker, capfd: pytest.CaptureFixture[str], others: list[str]
+) -> None:
+    (work / "a.csv").write_text("a\n", encoding="utf-8")
+    before = sorted(work.rglob("*"))
+
+    assert cli.main([*others, "--uninstall"]) == ExitCode.USAGE
+
+    out, err = capfd.readouterr()
+    assert out == ""
+    assert err.startswith(HELP_HEADINGS[0])
+    assert err.endswith(
+        "\nconvert-to-markdown: error: --uninstall removes nothing here; to remove the installed"
+        " convert-to-markdown, run:\n  ~/.local/share/convert-to-markdown/uninstall\n"
+    )
+    assert ready.calls() == []
+    assert ready.images() == [DEV_IMAGE]
+    assert sorted(work.rglob("*")) == before
+
+
+def test_help_wins_over_uninstall(capfd: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["--uninstall", "--help"]) == ExitCode.OK
+
+    assert capfd.readouterr().out.startswith("usage: ")
+
+
+def test_a_file_named_like_uninstall_still_converts(
+    work: Path, ready: FakeDocker, capfd: pytest.CaptureFixture[str]
+) -> None:
+    (work / "--uninstall").write_text("a\n", encoding="utf-8")
+
+    assert cli.main(["-o", "out.md", "--", "--uninstall"]) == ExitCode.OK
+
+    assert (work / "out.md").is_file()
 
 
 def test_help_fits_its_width_in_ascii(capfd: pytest.CaptureFixture[str]) -> None:

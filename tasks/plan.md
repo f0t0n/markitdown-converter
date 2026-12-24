@@ -4,7 +4,7 @@ Source spec: SPEC-v0.4.0.md
 
 Approved by the owner 2026-12-24. Two tasks, one commit each, after `code-reviewer` and `security-auditor`. Acceptance criteria are in `tasks/todo.md`.
 
-- [ ] Task 36: `--help`, the installer and README show the uninstall path, and `--uninstall` answers with it, removing nothing
+- [x] Task 36: `--help`, the installer and README show the uninstall path, and `--uninstall` answers with it, removing nothing
 - [ ] Task 37: fold the spec and release v0.4.0
 
 ### Checkpoint N: Complete

@@ -21,8 +21,9 @@ The owner chose this design on 2026-12-24, after three judges and three `softwar
    ```text
    Uninstall:
      ~/.local/share/convert-to-markdown/uninstall
-     It removes the installed command, its folder and its Docker images, without
-     asking. Your documents stay. From a clone: make uninstall.
+     With Docker running, it removes the installed command, its folder and its
+     Docker images, without asking. Your documents stay. From a clone: make
+     uninstall.
    ```
 
 2. **`--uninstall` is a signpost: it removes nothing.** It exits 2 like any usage error, with nothing on stdout, no Docker call and no file touched. After the usual usage lines, stderr says:

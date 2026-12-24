@@ -115,6 +115,7 @@ def install(argv: list[str]) -> None:
             file=sys.stderr,
         )
     print(f"installed {tag}" + (f" (was {was})" if was else ""))
+    print(f"to uninstall, run: {shlex.quote(str(own.dest / 'uninstall'))}")
     if not _on_path(own.link.parent):
         print(f"{own.link.parent} is not on PATH; add this line to your shell's startup file:")
         print('  export PATH="$HOME/.local/bin:$PATH"')

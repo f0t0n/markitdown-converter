@@ -237,7 +237,13 @@ Run the [install command](#install) again, or `make update` from a clone (it fet
 
 ## Uninstall
 
-From a clone, run `make uninstall`; without one, run `~/.local/share/convert-to-markdown/uninstall`. Either removes the link, the installation and every `markitdown-converter` image, and leaves the dev images alone (`make uninstall clean` removes both). Docker's build cache is shared with other projects, so it stays: `docker builder prune` clears it if you want.
+```sh
+~/.local/share/convert-to-markdown/uninstall
+```
+
+With Docker running, it removes the link, the installation and the tool's `markitdown-converter` images, without asking. Your documents stay. If it stops with an error, start Docker and run it again. The installer and `convert-to-markdown --help` show this path too.
+
+From a clone, `make uninstall` does the same. Either leaves the dev images alone (`make uninstall clean` removes both). Docker's build cache is shared with other projects, so it stays; `docker builder prune` trims it if you want.
 
 ## Development
 

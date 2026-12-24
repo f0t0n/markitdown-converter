@@ -141,6 +141,12 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
     """The arguments; a usage error exits 2 through argparse (SystemExit)."""
     parser = _parser()
     args = parser.parse_args(argv)
+    # A signpost, answered before anything else: the command never removes anything itself.
+    if args.uninstall:
+        parser.error(
+            f"--uninstall removes nothing here; to remove the installed {PROG}, run:"
+            f"\n  {UNINSTALLER}"
+        )
     if args.prepare and (args.input is not None or args.rebuild):
         parser.error("--prepare takes no INPUT and no --rebuild")
     if args.input is None and not (args.prepare or args.rebuild):
@@ -157,6 +163,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--keep-data-uris", action="store_true")
     parser.add_argument("--prepare", action="store_true")
     parser.add_argument("--rebuild", action="store_true")
+    parser.add_argument("--uninstall", action="store_true")  # not in --help: see _parse
     return parser
 
 
@@ -226,6 +233,15 @@ STREAMS = """Output streams (the same whether a person or an agent runs it):
   output."""
 
 
+# As a person types it. Where lib/install.py puts it; test_install.py keeps the two the same.
+UNINSTALLER = "~/.local/share/convert-to-markdown/uninstall"
+UNINSTALL = f"""Uninstall:
+  {UNINSTALLER}
+  With Docker running, it removes the installed command, its folder and its
+  Docker images, without asking. Your documents stay. From a clone: make
+  uninstall."""
+
+
 def help_text() -> str:
     """The full --help, its sections in the order SPEC.md, Help lists them."""
     description = _fill(
@@ -244,6 +260,7 @@ def help_text() -> str:
         STREAMS,
         _exit_codes(),
         _image(),
+        UNINSTALL,
     ]
     return "\n\n".join(sections) + "\n"
 

@@ -20,6 +20,7 @@ from pathlib import Path
 
 import pytest
 
+import cli
 import docker
 import install
 from conftest import PROJECT, FakeCurl, FakeDocker, TempRepo
@@ -115,6 +116,66 @@ def test_a_first_install_writes_only_the_installation_and_its_link(
         str(isolated / ".local" / "bin"),
         str(staged.link),
     }
+
+
+def test_the_uninstall_line_comes_between_the_result_and_the_path_line(
+    reinstall: install.Paths, capsys: pytest.CaptureFixture[str]
+) -> None:
+    capsys.readouterr()  # the first install's
+
+    assert run_install() == install.OK
+
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[:2] == [
+        "installed v0.2.0 (was v0.1.0)",
+        f"to uninstall, run: {reinstall.dest}/uninstall",
+    ]
+    assert lines[-1].strip() == PATH_LINE
+
+
+def test_the_printed_uninstall_command_uninstalls_with_a_space_in_home(
+    tmp_path: Path,
+    fake_docker: FakeDocker,
+    release_tar: bytes,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    home = tmp_path / "a home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    paths = stage(home, release_tar, monkeypatch)
+    assert run_install("v0.1.0") == install.OK
+    prefix = "to uninstall, run: "
+    [line] = [line for line in capsys.readouterr().out.splitlines() if line.startswith(prefix)]
+
+    result = subprocess.run(
+        ["sh", "-c", line.removeprefix(prefix)], capture_output=True, text=True, check=False
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "uninstalled v0.1.0" in result.stdout
+    assert not os.path.lexists(paths.dest)
+    assert not os.path.lexists(paths.link)
+
+
+def test_help_and_the_readme_name_the_uninstaller_the_installer_installs(isolated: Path) -> None:
+    assert os.path.expanduser(cli.UNINSTALLER) == str(install.paths(isolated).dest / "uninstall")
+    assert readme_commands("uninstall")[0] == cli.UNINSTALLER
+
+
+def test_uninstall_through_the_installed_command_leaves_the_installation(
+    installed: install.Paths, fake_docker: FakeDocker, isolated: Path
+) -> None:
+    before = snapshot(isolated)
+    images = fake_docker.images()
+
+    result = subprocess.run(
+        [str(installed.link), "--uninstall"], capture_output=True, text=True, check=False
+    )
+
+    assert result.returncode == cli.ExitCode.USAGE
+    assert snapshot(isolated) == before
+    assert fake_docker.images() == images
 
 
 def test_with_the_link_folder_on_path_no_path_line_is_printed(
